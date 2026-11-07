@@ -7,6 +7,8 @@ authors:
     given-names: Aniket
   - family-names: Lakshanaa
     given-names: C
+# version 1.0.0 and the DOI below are the Zenodo archive listed in NEXT.md as r3 (FP32 hybrid head).
+# v2 / r4 (branch semevia/v2) has not been archived; do not cite this DOI for r4 results.
 version: 1.0.0
 date-released: "2026-11-07"
 doi: 10.5281/zenodo.24026963

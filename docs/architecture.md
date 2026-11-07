@@ -1,13 +1,31 @@
 # SEMEVIA architecture
 
-This document describes how SEMEVIA is built, using the code on branch `semevia/implementation`. Every box in
-the diagrams below is a real file or function. When a diagram names a function, it is written as
+This document describes how SEMEVIA is built. It was first written for the code on branch
+`semevia/implementation` (release r3-int8) and has been extended for branch `semevia/v2` (iteration r4). Every
+box in the diagrams below is a real file or function. When a diagram names a function, it is written as
 `file.py: function`. No metric values appear here: results are in [eval_P5_T35.md](../eval_P5_T35.md), which
-`scripts/report.py` generates from the JSON files in [reports/](../reports/).
+`scripts/report.py` generates from the JSON files in [reports/](../reports/); r4's tune-split numbers are
+discussed in [docs/design.md](design.md), section 5.7.
 
 **Release iterations.**
 
-* **r3-int8** is the current release. It is r3 (backbone tag `ckpt_98b1fb55cc6e`, run `effb0_r3`, 320 px) with
+* **r4 (branch `semevia/v2`, not deployed).** Three fine-tuned networks packed into one ensemble file
+  (ConvNeXt-Base at 384 px and EfficientNetV2-S at 384 px, both from torchvision ImageNet-1K weights; DINOv2
+  ViT-B/14 at 336 px from `facebook/dinov2-base`, Apache-2.0), backbone tag `ckpt_109253a42d72`. The deep and
+  hybrid heads are log-linear pooling of the members' own classifiers; the hybrid head's classical weight came out
+  0 on tune, so the served hybrid head is the deep head (same file, same sha256 `b30b6bfc...`). The encoder is
+  served as ONNX FP32 (`encoder_runtime: onnx_fp32`) and the hybrid head's final layer as ONNX INT8, as in
+  r3-int8. The detector is the stock COCO YOLO11n (variant A). New in the app: `POST /explain` (Grad-CAM), an
+  all-vehicles mode on `POST /predict`, a nearest-reference similarity on the Passport, and a redesigned page.
+  Bundle at the freeze `ens_ckpt_109253a42d72_5ec21584b7`; bundle after the final calibration
+  `ens_ckpt_109253a42d72_461a1a1755` (`artifacts/release_manifest.json`); model fingerprint `41ce23d8...`. The
+  branch is kept on the team laptop, **not pushed and not merged** while hackathon judging runs. The r4 test run
+  is in progress; its results will appear in [eval_P5_T35.md](../eval_P5_T35.md) and the generated README results
+  block, and nowhere else. The r3-int8 release records were archived in
+  [artifacts/history/r3-int8/](../artifacts/history/r3-int8/) by `scripts/r4_stage_b.py`. The r4 changes are
+  described in [section 2, "Iteration r4"](#iteration-r4-branch-semeviav2) and marked "r4" elsewhere.
+* **r3-int8** is the release served by the live site <https://semevia.web.app> and stays so until the team deploys
+  r4 after judging. It is r3 (backbone tag `ckpt_98b1fb55cc6e`, run `effb0_r3`, 320 px) with
   one change: the final logistic layer of the hybrid (production) head is served as a row-wise ONNX INT8 graph
   (onnxruntime `quantize_dynamic`, QInt8 weights). Release bundle `ft_ckpt_98b1fb55cc6e_f3734d4f40`; the bundle
   at the freeze was `ft_ckpt_98b1fb55cc6e_0d835360cc`. The INT8 file `head_hybrid_int8.onnx` is not uploaded
@@ -56,9 +74,11 @@ the diagrams below is a real file or function. When a diagram names a function, 
   trained files, reports and the encoder input size, which travels with the backbone file (section 2, "Encoder
   input size"). r3-int8 differs from r3 only in the hybrid head runtime (section 2, "Hybrid head runtime").
 
-The release in service at any moment is the one named in
+The release that a checkout builds is the one named in
 [artifacts/release_manifest.json](../artifacts/release_manifest.json) (`bundle_id`) and
-[artifacts/release_config.json](../artifacts/release_config.json).
+[artifacts/release_config.json](../artifacts/release_config.json). On branch `semevia/v2` these files name r4; the
+image running on Cloud Run was built from `semevia/implementation` and serves r3-int8. `/readyz` on any instance
+shows which bundle it serves.
 
 Contents:
 
@@ -92,6 +112,11 @@ flowchart LR
     AR -. "gcloud run deploy" .-> C
 ```
 
+* The diagram shows the live deployment, which serves r3-int8. r4 is not deployed. Its large model files (the
+  ensemble backbone, the ONNX encoder, the pooled heads and the reference index) have `"url": null` in the r4
+  manifest ("not yet published"), so a clean build from the r4 manifest would run detection only. The local r4
+  container check mounts the release folder read-only instead (`compose.r4-local.yaml`, used by
+  `scripts/r4_stage_c.py`); it builds the same image tag `semevia:local` as the r3-int8 fallback.
 * The browser talks only to the container, through the Cloud Run HTTPS URL. The container never downloads
   anything at run time: `src/release.py` fetches release files during `docker build`, and readiness fails if a
   file is missing or has the wrong SHA256.
@@ -114,7 +139,9 @@ flowchart LR
 All of this lives in `app/main.py`. `_run_pipeline` handles `POST /predict` and `_run_challenge` handles
 `POST /challenge`. Both run in a thread pool behind `_admit`, which lets one job run at a time
 (`server.max_active_jobs: 1`) and allows at most 4 waiting jobs (`server.max_queue: 4`, `configs/runtime.yaml`).
-When the queue is full the service answers `503 busy`.
+When the queue is full the service answers `503 busy`. In r4, `_run_explain` (`POST /explain`) goes through the
+same `_admit` queue. The diagram below is the r3-int8 flow; the r4 changes are drawn in
+["Iteration r4"](#iteration-r4-branch-semeviav2) further down.
 
 ```mermaid
 flowchart TD
@@ -169,7 +196,7 @@ Notes on the flow, each checked against the code:
 * **One embedding per upload.** `_run_pipeline` calls `Predictor.learned` once whenever an encoder is loaded, also
   in classical mode. The same vector feeds the head (deep and hybrid) and the reference search.
 * **Heads.** Each head is a scikit-learn pipeline stored as joblib. Deep and hybrid receive the row
-  `[1280 learned | 1816 handcrafted]`. `FusionFeatures` (`src/models/heads.py`) picks the branches. The hybrid
+  `[1280 learned | 1816 handcrafted]` (r4: `[3840 learned | 1816 handcrafted]`, see "Iteration r4" below). `FusionFeatures` (`src/models/heads.py`) picks the branches. The hybrid
   handcrafted branch is standardised, reduced by PCA to 64 components and standardised again.
   `canonical_logits` puts the logit columns in class-id order 0..195. In the current release the hybrid head's
   final logistic layer runs as an ONNX INT8 graph instead (see "Hybrid head runtime" below).
@@ -191,13 +218,16 @@ Notes on the flow, each checked against the code:
   The result is cached on the request record, so repeating the request returns the same answer.
 * **Other endpoints.** `GET /healthz` (process alive), `GET /readyz` (assets verified, warm-up done, which modes
   work, plus `encoder_runtime`, `encoder_precision`, `head_runtime`, `head_int8_sha256` and the first 12
-  characters of `model_fingerprint`), `GET /benchmarks` (saved test reports for the bundle being served; not
-  per-upload accuracy), `GET /` (the page). Every `/predict` response also carries `provenance.head_runtime`.
-* **Page features.** Besides upload and mode choice, the page has a Reset button, a thumbnail of the chosen
-  photo, and a "Model comparison" panel. The panel sends the same photo through `POST /predict` once per mode
-  (classical, deep, hybrid) and shows each mode's official test results, read from
-  `reports/e2e_test_<bundle>.json` through `/benchmarks`.
-* `cnn_diagnostic` in the response is always `unavailable` ("optional; not implemented").
+  characters of `model_fingerprint`; r4 adds `members`, `features` and `app_version`), `GET /benchmarks` (saved
+  test reports for the bundle being served; not per-upload accuracy), `GET /` (the page). Every `/predict`
+  response also carries `provenance.head_runtime`. r4 adds `POST /explain` (section 2, "Iteration r4").
+* **Page features (r3-int8).** Besides upload and mode choice, the page has a Reset button, a thumbnail of the
+  chosen photo, and a "Model comparison" panel. The panel sends the same photo through `POST /predict` once per
+  mode (classical, deep, hybrid) and shows each mode's official test results, read from
+  `reports/e2e_test_<bundle>.json` through `/benchmarks`. The r4 page is described in section 2, "Iteration r4".
+* `cnn_diagnostic` in the response: in r3-int8 always `unavailable` ("optional; not implemented"). In r4 it is
+  `{"state": "see explain", "reason": "Grad-CAM heat map on request: POST /explain"}` when recognition is loaded,
+  else `unavailable`; the new `explain` object says whether `/explain` can be used for this result.
 * **Example row.** The page offers four one-tap examples (Audi R8, Lamborghini Aventador, 2021 Kia EV6,
   motorcycle), Wikimedia Commons photos served as static files from `app/static/examples/`, with source,
   author and licence in [app/static/examples/credits.json](../app/static/examples/credits.json). They go
@@ -205,8 +235,10 @@ Notes on the flow, each checked against the code:
 
 ### Encoder input size
 
-r1 and r2 run the encoder at 224 px; r3 and r3-int8 run it at 320 px. The size is not a runtime setting: it
-travels with the backbone file. `scripts/promote_bundle.py` writes `input_size` into a released backbone whose training
+r1 and r2 run the encoder at 224 px; r3 and r3-int8 run it at 320 px; r4 runs its three members at 384, 384 and
+336 px (one size per member, stored per member in the ensemble file and read by
+`src/models/backbone.py: encoder_sizes`; the r4 `preprocess_version` joins the three strings with `+`). The size is
+not a runtime setting: it travels with the backbone file. `scripts/promote_bundle.py` writes `input_size` into a released backbone whose training
 config is not 224 (224 bundles stay byte-identical to the earlier releases), and
 `src/models/backbone.py: backbone_input_size` reads it back (released file, else the training checkpoint's
 config, else 224). `Predictor` (`src/models/inference.py`), `scripts/cache_features.py`, `scripts/optimize.py`
@@ -254,20 +286,190 @@ flowchart LR
     R2 -- no --> DO
     R2 -- yes --> R2b{"calibration head runtime, head_int8_sha256<br/>and model fingerprint match<br/>the configured release?"}
     R2b -- no --> DO
-    R2b -- yes --> R3["Predictor + warm-up of every mode<br/>ConformalQuantile, Hierarchy.load"]
+    R2b -- yes --> R3["Predictor + warm-up of every mode<br/>ConformalQuantile, Hierarchy.load<br/>(r4, ONNX encoder: also load the PyTorch<br/>encoder for Grad-CAM)"]
     R3 --> R4{"reference index present and<br/>embedding_version matches?"}
     R4 -- yes --> OK["ready, references on"]
-    R4 -- no --> OK2["ready, references off with reason"]
+    R4 -- no --> R5{"r4: calibration records<br/>a similarity_threshold?"}
+    R5 -- no --> OK2["ready, references off with reason"]
+    R5 -- yes --> DO2["recognition off (fail closed):<br/>the open-set rule needs the index"]
 ```
+
+The detector is built by `src/models/detector.py: detector_from_config` from `src/release.py: detector_config`
+(`configs/runtime.yaml` `detector`, overridden by the release config's `detector` block in r4; see section 2,
+"Iteration r4"), and warmed up before recognition loads.
 
 `src/release.py: recognition_config` reads `configs/runtime.yaml` and then applies the overrides in
 `artifacts/release_config.json`, which `scripts/promote_bundle.py` writes. These overrides set the backbone
 file, its tag and status text, the calibration file, the precision (`precision` is the encoder's precision) and
 the hybrid head runtime. The encoder runs in PyTorch unless `encoder_runtime` (or the `SEMEVIA_ENCODER_RUNTIME`
-environment variable) is `onnx_fp32` and the ONNX file is in the build. The current release uses `torch` with
-`precision: fp32` for the encoder and `hybrid_head_runtime: onnx_int8` for the hybrid head. When the head
-runtime is `onnx_int8`, `head_hybrid_int8.onnx` is a required file for recognition. The encoder input size is
-not among the overrides; it is read from the backbone file (see "Encoder input size" above).
+environment variable) is `onnx_fp32` and the ONNX file is in the build. r3-int8 uses `torch` with
+`precision: fp32` for the encoder and `hybrid_head_runtime: onnx_int8` for the hybrid head; r4 uses
+`encoder_runtime: onnx_fp32` with the same head runtime. When the head runtime is `onnx_int8`,
+`head_hybrid_int8.onnx` is a required file for recognition. r4 adds `feature_name` and `members` to the
+overridable keys (`src/release.py: OVERRIDABLE`; `encoder_runtime` was already one). The encoder input size is not among the
+overrides; it is read from the backbone file (see "Encoder input size" above).
+
+### Iteration r4 (branch semevia/v2)
+
+This subsection lists what r4 changes in the runtime. Everything not named here (decoding, target rule, crop
+margin, classical features, Passport precedence, conformal set, Evidence Challenge, references policy,
+admission control) is unchanged from r3-int8.
+
+```mermaid
+flowchart TD
+    CROP["crop (5% margin)"] --> PRE["Encoder.inputs / Predictor.learned<br/>one normalised batch per input size:<br/>384 px and 336 px"]
+    PRE --> ONNX["encoder_fp32.onnx<br/>inputs input0, input1, input2<br/>output embedding"]
+    ONNX --> EMB["joined embedding 3840-d<br/>ConvNeXt-Base 1024 | EfficientNetV2-S 1280 |<br/>DINOv2 ViT-B/14 1536"]
+    CROP --> HC["extract_classical<br/>1816 handcrafted values"]
+    EMB --> HEAD["pooled head (PoolFeatures + linear)<br/>z = mean_k (W_k e_k + b_k) / T_k<br/>hybrid: final layer as ONNX INT8"]
+    HC --> HEAD
+    HEAD --> PASS["softmax z / T, make_passport"]
+    EMB --> NOV["_apply_novelty<br/>max cosine to the 588 references<br/>vs frozen similarity_threshold"]
+    PASS --> NOV
+    NOV --> RESP["response: passport with<br/>nearest_reference_similarity, similarity_threshold"]
+    RESP -. "all_vehicles=1" .-> VEH["_identify_vehicles<br/>every box with score >= 0.25,<br/>de-duplicated, at most 6"]
+    RESP -. "POST /explain" .-> XP["_run_explain<br/>Grad-CAM on the PyTorch members"]
+```
+
+**Ensemble file.** `scripts/pack_ensemble.py` calls `src/models/backbone.py: make_ensemble_file`, which packs the
+members' `best_finetuned.pt` checkpoints into one file with `format: "semevia.ensemble.v1"`. Each member entry
+holds its architecture, input size, run name, number of classes, weights, the sha256 of its source checkpoint,
+its best fine-tuned tune top-1 and its completed fine-tuning epochs; a member with no completed fine-tuning epoch
+is refused. Member order is the order given on the command line (ConvNeXt-Base, EfficientNetV2-S, DINOv2), and it
+fixes the order of the joined embedding. The release copy is
+`artifacts/store/release/backbone_ckpt_109253a42d72.pth`; its manifest entry lists the three source checkpoint
+hashes. Heads, caches, the bundle id and the fingerprint treat this file as one backbone file, exactly like the
+single EfficientNet-B0 file of r1 to r3.
+
+**Encoder object.** `src/models/backbone.py: load_encoder` returns an `Encoder` for every backbone kind
+(`imagenet_frozen`, a training checkpoint, a released single-backbone file, or an ensemble file). An `Encoder`
+holds a list of `(network, input_size)` pairs in eval mode with `requires_grad_(False)`, plus the member names.
+`inputs` builds one normalised batch per distinct input size (the two 384 px members share one), `embed`
+concatenates the members' pooled embeddings in member order, `dims` gives each member's width (1024, 1280, 1536;
+`EMBED_DIMS`), and `member_classifiers` returns each member's own 196-class linear layer `(W, b)`. ConvNeXt-Base
+and EfficientNetV2-S are torchvision models; DINOv2 is rebuilt from a fixed copy of the `facebook/dinov2-base`
+architecture (`DINOV2_BASE`), so a checkpoint loads without the Hugging Face hub, and its embedding is
+`[CLS token, mean of patch tokens]`. All v2 networks use the `Net` layout (`features` -> pooled embedding,
+`classifier` = dropout + linear); EfficientNet-B0 keeps its torchvision layout so r1 to r3 files still load.
+
+**ONNX encoder graph.** `src/models/export_onnx.py: export` wraps the members in one module and exports it with
+opset 17: a single-backbone file keeps one input named `input` (the r1 to r3 layout), an ensemble gets one input
+per member named `input0`, `input1`, `input2` in member order (sizes 384, 384, 336, recorded in
+`artifacts/store/release/encoder_fp32.json`), and one output `embedding` holding the joined vector. The batch axis
+is dynamic. The export is refused unless ONNX Runtime reproduces the PyTorch embedding on a seeded random batch
+within the tolerance (1e-4 for one backbone, 1e-3 for an ensemble). r4 also ran the pre-registered acceptance on
+the 815 tune annotation crops (`scripts/onnx_parity_r4.py`, rule: maximum absolute embedding difference at most
+1e-3 and identical argmax for every served head; result in `reports/onnx_parity_r4_ckpt_109253a42d72.json`).
+`Predictor.learned` feeds the ONNX inputs by name in member order and builds each size's batch once. Because the
+export passed the parity gate, the ONNX encoder shares the PyTorch encoder's embedding version
+(`src/passport/references.py: reference_version`), so the same reference index serves both runtimes.
+
+**Fusion heads.** `src/models/heads.py` has two families, both scikit-learn pipelines whose last step is a
+logistic layer, so the INT8 path, `canonical_logits`, temperature, Passport and Grad-CAM code treat them alike:
+
+* (i) `FusionFeatures` + fitted logistic regression on `[3840 learned | 1816 handcrafted]`; `n_learned` is now a
+  parameter (1280 for r1 to r3, 3840 for r4; pickles made before r4 fall back to the class default 1280).
+* (ii) `pooled_head`: log-linear pooling of the members' own classifiers,
+  `z = mean_k (W_k e_k + b_k) / T_k`, with each `T_k` fitted on tune, optionally `+ w * classical logits`. It
+  is built with fixed (not fitted) coefficients: `PoolFeatures` passes the 3840 embedding through (and, when
+  `w > 0`, standardises the 1816 handcrafted values with the classical head's own scaler), and a
+  `LogisticRegression` object carries the stacked coefficients. `configs/heads_r4.yaml` lists the weights
+  `w` in {0, 0.05, 0.1, 0.2}; `w = 0` is `deep_pool`, the others `hybrid_pool_w<w>`.
+
+`scripts/select_r4.py` chose family (ii) and `w = 0` on tune (rule in `NEXT.md`, "Iteration v2 (r4) decision
+record"; numbers in [docs/design.md](design.md), section 5.7). With `w = 0` the hybrid head has no classical
+input, so `hybrid_pool_w0` and `deep_pool` are byte-identical (same sha256 in the manifest), and the app's hybrid
+mode gives the same answer as deep. The hybrid mode still computes the handcrafted features (they are part of
+the input row and of the processing views), the classical mode and its contour proposal are unchanged, and the
+release config names the served heads (`served_heads: {"deep": "deep_pool", "hybrid": "hybrid_pool_w0"}`).
+
+**Detector variants and the release-config `detector` block.** r4 pre-registered three detectors:
+(A) stock COCO YOLO11n, as in r1 to r3-int8; (B) YOLO11n fine-tuned as a single-class car detector on the
+train-split Stanford boxes (`scripts/prepare_detector_data.py`, `scripts/train_detector.py`, validation on
+tune); (C) the COCO detector as the vehicle gate, with each COCO vehicle candidate keeping its class and score but
+taking the box of the fine-tuned detector's highest-scoring box with IoU >= 0.5 to it
+(`src/models/detector.py: refine_candidates`; else the COCO box). `scripts/promote_bundle.py --detector-variant
+{A,B,C}` writes the choice into `artifacts/release_config.json` as a `detector` block that
+`src/release.py: detector_config` merges over `configs/runtime.yaml`: A writes no block, B writes
+`{"weights": "artifacts/store/release/yolo11n_cars_r4.pt", "vehicle_coco_classes": {0: "car"}}`, C writes
+`{"refine_weights": "artifacts/store/release/yolo11n_cars_r4.pt"}`. The variant is therefore part of the bundle:
+editing `runtime.yaml` alone cannot switch it. `detector_from_config` looks every configured detector file up in
+the release manifest for its checksum and refuses a file that is not listed. With C, `detector_version` becomes
+`yolo11n:<sha12>+box:<sha12>`. The rule kept A, so the r4 release config has no `detector` block and the
+fine-tuned detector is not in the r4 manifest.
+
+**Fingerprint additions.** `src/passport/calibration.py: model_fingerprint` gained two optional payload keys,
+each present only when used, so every r1 to r3-int8 fingerprint is unchanged (`tests/test_open_set.py`):
+`detector` (`detector_descriptor`: weights file name, refiner file name, COCO class ids; omitted for the stock
+`yolo11n.pt` with classes 2, 5, 7 and no refiner) and `reference_index` (name and sha256 of
+`reference_index.npz`), added when the freeze or calibration record carries a `similarity_threshold`
+(`record_open_set`). For r4, `detector` is absent (variant A) and `reference_index` is present, because the freeze
+recorded a similarity threshold (see the next paragraph). The `.pth` ensemble file and the ONNX encoder
+(`encoder_runtime: onnx_fp32`) were already covered by the earlier payload.
+
+**Open-set rule.** r4 adds a second reject signal (GitHub issue #1): the cosine similarity of the request
+embedding to its nearest entry in the curated training-reference index (`src/passport/references.py:
+max_similarity`). `scripts/freeze.py --open-set` chooses the pair (probability threshold, similarity threshold)
+with `choose_open_set`: the similarity grid is "no similarity rule" (stored as `-1.0`) plus six fixed quantiles
+of the correctly classified tune positives' similarities (`SIM_QUANTILES`); among pairs that keep at least 95% of
+the correctly classified tune positives, it takes the one that accepts the fewest tune negatives (ties: higher
+retention, then lower thresholds). The r4 freeze chose probability threshold `0.4` and similarity threshold
+`-1.0`, that is, **no similarity rule** (`artifacts/production_freeze.json`, `artifacts/calibration_final.json`,
+`reject`). At runtime `app/main.py: _apply_novelty` runs after `make_passport`: whenever the reference index is
+loaded and an embedding exists, it writes `nearest_reference_similarity` and `similarity_threshold` into the
+Passport (all modes); in the production mode only, if a threshold exists and the similarity is below it (or
+cannot be computed), it sets `decision_state` to `rejected`, clears `accepted_identity` and appends the reason
+code `far_from_training_references`. Since cosine similarity is never below `-1.0`, with the r4 freeze this can
+happen only when the similarity cannot be computed (zero or non-finite embedding). Because a threshold is recorded,
+`_load_recognition` turns recognition off when the reference index is missing or built for another encoder
+(fail closed), and the index is in the fingerprint.
+
+**Grad-CAM (`POST /explain`).** `app/main.py: _run_explain` reads the request record (crop, mode and the top
+probability class), and `src/passport/gradcam.py` computes the map. It is head-agnostic: for any SEMEVIA head
+that is affine in the learned embedding (`FusionFeatures` or `PoolFeatures` followed by a linear layer),
+`learned_gradient` gives the exact constant gradient `g = dz_c / de` of the class logit and the centring vector
+`c` (the learned scaler's mean for family (i), zero for the pooled head), so that the learned branch contributes
+`g . (e - c)` to the logit. For each member, the surrogate `g_k . (e_k - c_k)` is back-propagated to one map:
+the last spatial feature map for the CNNs (output of `features[0]` for ConvNeXt-Base and EfficientNetV2-S,
+`features` for EfficientNet-B0), and the token map entering the last transformer block for DINOv2 (so both the
+CLS half and the patch-mean half of its embedding are mapped). Gradients are taken only with respect to that map,
+never the weights. The member map is `ReLU(sum_c alpha_c A_c)` with `alpha` the mean spatial gradient per
+channel, scaled to [0, 1] and resized to the crop. The member maps are averaged with weights equal to each
+member's share of the positive evidence `max(g_k . (e_k - c_k), 0)` (equal weights if no member has positive
+evidence; `share_definition` says which). `overlay` colours the map with a Turbo-like ramp and leaves responses
+below 0.15 transparent; the blended crop (`heat_overlay.jpg`) and the RGBA layer (`heat.png`) are stored on the
+request record and served by `/request-image`. Handcrafted features are treated as constants (no spatial
+gradient); the Evidence Challenge measures them instead. Grad-CAM needs the PyTorch networks: with the ONNX
+encoder runtime, `_load_recognition` loads the PyTorch ensemble from the verified backbone file at start-up, so
+both encoders are in memory once the service is ready. The result is cached on the request record. Classical
+mode, a request with no target, or an expired request get `unavailable` (409) or `expired` (404).
+
+**All-vehicles mode (`all_vehicles` form field).** In deep or hybrid mode with a detected target,
+`app/main.py: _identify_vehicles` identifies every other vehicle box too. De-duplication: candidates with score
+at least the target threshold (0.25) are ranked by box area (largest first, ties by index), the primary target is
+moved to the front, and a box is kept only if its IoU with every box already kept is below 0.6. This handles
+the detector running NMS per COCO class, so one car can come back as both `car` and `truck`. The first
+`MAX_VEHICLES` (6) kept boxes are re-sorted by area. Each non-primary box is cropped with the same 5% margin and
+scored in one batch with the same encoder, head and runtime; the primary target's probabilities and embedding are
+reused, not recomputed. Each vehicle gets its own Passport (temperature and calibration only in the production
+mode) and the same `_apply_novelty` step. The response lists them in `vehicles` with `crop_url` pointing at
+`vehicle_<index>.jpg`; when the mode is classical or there is no target, `vehicles_state` is
+`not_available_for_this_result` (`not_requested` when the field was not sent). The main Passport, Challenge and
+heat map still describe the primary target only.
+
+**Page (r4).** `app/static/index.html`, `app.js` and `style.css` were redesigned. Light and dark themes follow
+the system setting and can be switched (the choice is kept in `localStorage`); motion is reduced when the browser
+asks for it (`prefers-reduced-motion`). Intake: a single-photo tab and a Batch tab (photos analysed one at a time,
+each row opens its full report, Export CSV with formula-injection neutralised), drag and drop, paste from the
+clipboard, and a camera dialog (`getUserMedia`, shown only when the browser supports it). Results: a verdict
+banner, the detection figure, prediction, Passport (with the novelty reason when it applies), references, an
+"All cars in this photo" panel (shown when `vehicles` is present; selecting a car highlights its box), the
+"Where the model looked" heat-map panel (`POST /explain`; heat opacity and before/after wipe sliders; per-network
+share bars), the Evidence Challenge, classical processing views, the model comparison and the reproducibility
+record. A history drawer keeps the last 20 results in this browser only (small thumbnail and answer, never the
+full photo). The page reads `members` and `features` from `/readyz` to describe the model and to show the
+all-vehicles switch. `tests/test_static_ui.py` checks that every element id used by `app.js` exists and that the
+page loads no external assets.
 
 ## 3. Sequence of one upload
 
@@ -315,7 +517,18 @@ sequenceDiagram
         Pr-->>A: 6 x 196 logits
         A-->>B: 200 cells with delta, new top-1, summary
     end
+    opt r4: user asks for the heat map
+        B->>A: POST /explain {request_id}
+        A->>S: get record (404 if expired)
+        A->>A: learned_gradient + gradcam on the PyTorch members
+        A->>S: store heat_overlay.jpg, heat.png
+        A-->>B: 200 class, members with share, overlay_url, heat_url
+    end
 ```
+
+In r4 the sequence is the same, with three differences: `learned([crop])` returns the 3840-d ensemble embedding
+from the ONNX graph, `_apply_novelty` runs after `make_passport`, and with `all_vehicles=1` (deep or hybrid) the
+pipeline also crops and scores the other vehicle boxes before the response is built (`_identify_vehicles`).
 
 ## 4. Offline training and evaluation pipeline
 
@@ -390,12 +603,24 @@ artifacts\development_calibration.json` (step 8), then, after the freeze and the
 | 19c | `scripts/compare_runs.py --a <r3 bundle> --b <r3-int8 bundle>`, `scripts/analyze_resolution.py` | Per-image comparison of two saved test prediction files (INT8 vs FP32 hybrid head; the unchanged deep head gives the run-to-run floor), and accuracy by native car-box width and by natural occlusion. No model run, no new test run | saved test predictions, `reports/viewpoint_labels.csv` | `reports/int8_vs_fp32_test_<bundle>.json`, `reports/resolution_test_<bundle>.json` |
 | 20 | `scripts/report.py --team-id T35 --usns ... [--readme]` | Builds the evaluation file. Reports are chosen by bundle id and backbone tag, never by "latest file". It lists earlier releases archived under `artifacts/history/*/` (r1, r2 and r3) | reports and artifacts only | `eval_P5_T35.md` (and the README results block) |
 
+**r4 order of steps.** r4 follows the same chain, with these additions (each script's header gives its usage):
+
+| Step | Script | What it does | Data it may read | Main outputs |
+|---|---|---|---|---|
+| 3 (x3) | `scripts/train.py` with `configs/train_v4_convnext_b.yaml`, `train_v4_effv2s.yaml`, `train_v4_dinov2.yaml` | One run per member, same train split, best epoch by tune top-1; bf16 autocast, AdamW, warmup + cosine, label smoothing 0.1, stochastic depth, and two augmentations for issue #2 (random downscale, random erasing; `src/models/training.py`) | train, tune | `runs/<run>/best_finetuned.pt`, `reports/training/*_r4_*` |
+| 3b | `scripts/pack_ensemble.py` | Packs the three checkpoints into one ensemble file | checkpoints only | `ens_r4.pth` + `.json` |
+| 3c | `scripts/prepare_detector_data.py`, `scripts/train_detector.py` | YOLO-format single-class dataset (train boxes; tune for validation) and the fine-tuned YOLO11n for candidates B and C | train, tune | `reports/training/detector_yolo11n_cars_r4_*` |
+| 4-5 | `scripts/cache_features.py`, `scripts/fit_heads.py` (`configs/heads_r4.yaml`) | 3840-d ensemble caches; family (i) heads and ablations as before, plus `deep_pool` and `hybrid_pool_w<w>` | train, tune | `reports/heads_tune_ckpt_109253a42d72.json` |
+| 5b | `scripts/select_r4.py` | Detector (A, B, C) and fusion family on one tune pass, by the pre-registered rule | tune, tune negatives | `reports/select_r4_tune.json` |
+| 6-11 | `scripts/r4_stage_b.py` | Archives r3-int8 to `artifacts/history/r3-int8/`, development calibration, promotion with `--detector-variant`, `--deep-artifact`/`--hybrid-artifact`, ONNX export and 815-crop acceptance (`scripts/onnx_parity_r4.py`), INT8 head study, re-promotion, tune end-to-end and tune negatives, release rule (1) | train, tune, tune negatives | `reports/onnx_parity_r4_*.json`, `reports/optimization_head_hybrid_ckpt_109253a42d72.json`, `reports/e2e_tune_<bundle>.json`, `reports/negatives_tune_<bundle>.json` |
+| rule (2), (3) | `scripts/r4_stage_c.py`, `scripts/latency_r4.py` | pytest, `src.release verify`, local container with the release folder mounted (`compose.r4-local.yaml`), `check-derived` in Linux, server p50 on tune photos | tune photos | `reports/latency_r4_<bundle>.json` |
+| 12-16 | `scripts/r4_stage_d.py` | Freeze with `--open-set`, calibration partition, final calibration, final promotion, container reload, then the single test run (end to end, 7 stress conditions, held-out negatives) | as steps 12-19 | as steps 12-19 |
+
 Side steps:
 
 * `scripts/evaluate_detector.py --partition tune` measures the frozen YOLO11n detector alone and writes
   `reports/detector_tune.json`.
-* `python -m src.models.export_onnx` makes a parity-checked FP32 ONNX encoder (optional; unused by the current
-  release).
+* `python -m src.models.export_onnx` makes a parity-checked FP32 ONNX encoder (unused by r3-int8; served by r4).
 * `scripts/evaluate.py --subset stress_tune` checks the stress tooling on tune data.
 * `scripts/make_figures.py` draws the report figures in `reports/figures/` from saved report files (no number
   typed in); iterations come from `artifacts/history/*/` plus the current release.
@@ -436,7 +661,11 @@ hybrid head runtime is not `sklearn`, the hash also covers `head_hybrid_int8.onn
 the default `sklearn` head the payload is the earlier one, so older freezes still verify. Any change to the
 detector, backbone, heads or head runtime changes the fingerprint, and the held-out steps then refuse to run.
 The r3-int8 freeze has fingerprint `2ef1643c...`, and the freeze and final calibration also record
-`hybrid_head_runtime` and `head_int8_sha256`.
+`hybrid_head_runtime` and `head_int8_sha256`. r4 adds two optional keys, present only when used: the detector
+variant (`detector_descriptor`) and, with the open-set rule, the reference index (section 2, "Iteration r4"). The
+r4 freeze has fingerprint `41ce23d8...`; it covers the ensemble file, the heads, the ONNX encoder, the INT8 hybrid
+head and `reference_index.npz`, and has no detector key (variant A). The r4 freeze also records
+`reference_index_sha256` and the chosen `reject.similarity_threshold`.
 
 ```mermaid
 flowchart TD
@@ -480,12 +709,18 @@ Other guards in the code:
 * `app/main.py: _load_recognition` turns recognition off if the calibration's `head_sha256` is not the
   production head's hash, if a final calibration was made for another hybrid head runtime or another INT8 file
   (`head_int8_sha256`), or if the model fingerprint does not match. It turns references off if the index's
-  `embedding_version` differs from the encoder's.
+  `embedding_version` differs from the encoder's; in r4, when the calibration records a `similarity_threshold`,
+  a missing or mismatched index turns recognition off instead.
+* `src/models/detector.py: detector_from_config` (r4) refuses a configured detector file that is not in the
+  release manifest. `scripts/promote_bundle.py` refuses `--detector-variant` B or C without `--ft-detector`.
 * `scripts/evaluate_negatives.py --partition test` only checks that a freeze file exists. It does not compare
   fingerprints.
 
 These rules are tested with fixtures in `tests/test_calibration_freeze.py`, `tests/test_reference_index.py`,
-`tests/test_bundle_parity.py` and `tests/test_head_int8.py`.
+`tests/test_bundle_parity.py` and `tests/test_head_int8.py`; the r4 additions in `tests/test_open_set.py`
+(similarity rule choice, `max_similarity`, unchanged r3 fingerprints, reference index pinned with the open-set
+rule), `tests/test_ensemble.py` (joined embedding order, member classifiers, pooled head, Grad-CAM) and
+`tests/test_detector_policy.py` (`refine_candidates`).
 
 ### Continuous integration
 
@@ -556,21 +791,27 @@ flowchart LR
   `gcloud run deploy`; the Cloud Run URL does not change on redeploy. Readiness and every response carry the
   bundle id, and `/readyz` also shows `head_runtime`, `encoder_precision`, `head_int8_sha256` and
   `model_fingerprint`, so the served release can be checked from outside.
+* **r4.** Not deployed during judging. Deploying it later needs the r4 model files published and their URLs
+  written into the manifest (or another way to put them in the build context), then the same build, push,
+  `gcloud run deploy` and `scripts/check_release.py` steps. The Cloud Run settings above (2 CPUs, 4 GiB) are the
+  r3-int8 ones; the r4 latency rule was checked on the local container with 2 CPUs
+  (`reports/latency_r4_<bundle>.json`), not on Cloud Run.
 
 ## 7. Module map
 
 | Path | Responsibility |
 |---|---|
-| `app/main.py` | FastAPI service: start-up and readiness, `/predict` pipeline, `/challenge`, `/request-image`, `/benchmarks`, `/healthz`, `/readyz`; in-memory `RequestStore`; admission control |
-| `app/static/index.html`, `app.js`, `style.css` | Single-page UI: upload with thumbnail, mode choice, Reset, Passport, references, processing views, challenge, "Model comparison" panel (all three modes on the photo, with each mode's official test results from `/benchmarks`), raw JSON view, Passport snapshot download (hashes and coordinates, no pixels) |
+| `app/main.py` | FastAPI service: start-up and readiness, `/predict` pipeline, `/challenge`, `/request-image`, `/benchmarks`, `/healthz`, `/readyz`; in-memory `RequestStore`; admission control. r4: `/explain` (`_run_explain`), all-vehicles mode (`_identify_vehicles`, `MAX_VEHICLES`), open-set step (`_apply_novelty`) |
+| `app/static/index.html`, `app.js`, `style.css` | Single-page UI: upload with thumbnail, mode choice, Reset, Passport, references, processing views, challenge, "Model comparison" panel (all three modes on the photo, with each mode's official test results from `/benchmarks`), raw JSON view, Passport snapshot download (hashes and coordinates, no pixels). r4: themes, reduced motion, batch tab with CSV export, paste, camera, local history, all-vehicles panel, heat-map panel |
 | `src/vision/decode.py` | `decode_image`: bounded, typed-error upload decoding to canonical RGB (EXIF applied, resized to long edge 1600) |
 | `src/vision/coordinates.py` | Canonical box convention (0-based, half-open), `iou`, `expand_box`, `crop_bounds`, Stanford conversion |
 | `src/vision/proposals.py` | `propose`: classical contour ROI proposal used by classical mode |
 | `src/vision/features.py` | `extract_classical`: HOG 1764, LBP 10, HSV 32, geometry 8, flags 2 = 1816; processing views |
-| `src/models/detector.py` | `VehicleDetector` (YOLO11n on CPU, car/bus/truck to vehicle), `select_target` (largest box with score at least 0.25) |
-| `src/models/backbone.py` | EfficientNet-B0 build, `backbone_input_size` and `preprocess_version` (input size read from the backbone file: 224 for r1/r2, 320 for r3 and r3-int8), `crop_to_tensor` (square squash to that size, ImageNet normalisation), `embed_and_logits` (1280-d), freezing helpers |
-| `src/models/training.py` | Resumable staged training, augmentation, cosine schedule, label smoothing, `best_finetuned.pt` |
-| `src/models/heads.py` | `FusionFeatures` (branch scaling, PCA 64), `canonical_logits`, `softmax`, `topk_accuracy` |
+| `src/models/detector.py` | `VehicleDetector` (YOLO11n on CPU, car/bus/truck to vehicle), `select_target` (largest box with score at least 0.25); r4: `detector_from_config`, optional box refiner (`refine_candidates`, candidate C) |
+| `src/models/backbone.py` | EfficientNet-B0 build, `backbone_input_size` and `preprocess_version` (input size read from the backbone file: 224 for r1/r2, 320 for r3 and r3-int8), `crop_to_tensor` (square squash to that size, ImageNet normalisation), `embed_and_logits` (1280-d), freezing helpers; r4: `Net` layout for ConvNeXt-Base, EfficientNetV2-S and DINOv2 ViT-B/14, `Encoder`, `make_ensemble_file`, `load_encoder`, `encoder_sizes` |
+| `src/models/training.py` | Resumable staged training, augmentation, cosine schedule, label smoothing, `best_finetuned.pt`; r4: per-arch builds, bf16 autocast, gradient accumulation, random downscale and random erasing |
+| `src/models/heads.py` | `FusionFeatures` (branch scaling, PCA 64; `n_learned` 1280 or 3840), `canonical_logits`, `softmax`, `topk_accuracy`; r4: `PoolFeatures`, `pooled_head`, `fit_temperature` |
+| `src/passport/gradcam.py` | r4: `learned_gradient`, `gradcam` (per-member Grad-CAM, share-weighted), `overlay` |
 | `src/models/head_onnx.py` | INT8 hybrid head: deterministic ONNX build from the hybrid joblib (`build_int8`), quantisation recipe, row-wise scoring, runtimes `sklearn` / `onnx_int8` |
 | `src/models/inference.py` | `Predictor`, `CropInput`: one scoring path shared by the app, evaluation, negatives and the challenge; runs the hybrid head as scikit-learn or ONNX INT8 |
 | `src/models/cache_io.py` | Versioned feature caches with sidecar checks; `store_dir` (`SEMEVIA_ARTIFACT_STORE`) |
@@ -578,25 +819,26 @@ flowchart LR
 | `src/passport/decision.py` | `make_passport`: decision state and reason codes |
 | `src/passport/conformal.py` | Split-conformal quantile (`calibrate`), `candidate_set`, failure set |
 | `src/passport/hierarchy.py` | Make -> family -> category hierarchy and set specificity |
-| `src/passport/calibration.py` | `fit_temperature`, `choose_reject_threshold`, `final_conformal_scores`, `model_fingerprint` |
-| `src/passport/references.py` | Curated training-reference index: build, validate, save, load, `query` |
+| `src/passport/calibration.py` | `fit_temperature`, `choose_reject_threshold`, `final_conformal_scores`, `model_fingerprint`; r4: `choose_open_set`, `detector_descriptor`, `record_open_set` |
+| `src/passport/references.py` | Curated training-reference index: build, validate, save, load, `query`; r4: `max_similarity`, `reference_version`, `load_for` |
 | `src/passport/challenge.py` | Six-cell blur Evidence Challenge and its summary |
-| `src/release.py` | Release manifest: `fetch` (build time; also rebuilds derived assets), `verify` / `asset_status` (readiness), `check-derived` (byte-identical rebuild of the INT8 head), `recognition_config` |
+| `src/release.py` | Release manifest: `fetch` (build time; also rebuilds derived assets), `verify` / `asset_status` (readiness), `check-derived` (byte-identical rebuild of the INT8 head), `recognition_config`; r4: `detector_config` |
 | `src/data/manifest.py`, `metadata.py`, `crops.py` | Annotation loading, audit, partitions, manifests; class metadata and families; dataset crops |
 | `src/evaluation/metrics.py` | Metrics with explicit numerators and denominators (top-k, localisation, COCO AP, ECE, NLL, set metrics) |
 | `src/evaluation/stress.py` | Stress conditions (brightness, downsample, occlusion) and stratified subsets |
 | `src/evaluation/analysis.py` | Viewpoint subgroup tables and rule-based failure selection |
 | `src/evaluation/hardware.py` | CPU label for timing reports |
 | `scripts/*.py` | Offline pipeline steps (section 4) and deployment checks (section 6) |
-| `configs/data.yaml`, `train.yaml`, `train_v2.yaml`, `train_v3.yaml`, `features.yaml`, `heads.yaml`, `calibration.yaml`, `evaluation.yaml`, `runtime.yaml` | Fixed settings: data and splits, the r1, r2 and r3 training recipes, feature contract, head grids, calibration targets, stress and viewpoint subsets, runtime limits |
+| `configs/data.yaml`, `train.yaml`, `train_v2.yaml`, `train_v3.yaml`, `train_v4_*.yaml`, `features.yaml`, `heads.yaml`, `heads_r4.yaml`, `calibration.yaml`, `evaluation.yaml`, `runtime.yaml` | Fixed settings: data and splits, the r1, r2, r3 and r4 (three members) training recipes, feature contract, head grids (r4 adds the pooling weights), calibration targets, stress and viewpoint subsets, runtime limits |
 | `artifacts/manifests/`, `artifacts/negative_manifests/` | Frozen split and subset manifests; negative suite sources |
-| `artifacts/release_manifest.json`, `release_config.json`, `production_freeze.json`, `calibration_final.json` | Release definition, freeze record, final calibration (all describe r3-int8) |
-| `artifacts/class_metadata.json` | Fixed 196-class hierarchy; the same for every iteration (does not depend on r1, r2, r3 or r3-int8) |
-| `artifacts/history/r1/`, `artifacts/history/r2/`, `artifacts/history/r3/` | Archived freeze, calibrations, release config and manifest of the superseded iterations |
+| `artifacts/release_manifest.json`, `release_config.json`, `production_freeze.json`, `calibration_final.json` | Release definition, freeze record, final calibration (on `semevia/v2` all describe r4; on `semevia/implementation`, r3-int8) |
+| `artifacts/class_metadata.json` | Fixed 196-class hierarchy; the same for every iteration |
+| `artifacts/history/r1/`, `r2/`, `r3/`, `r3-int8/` | Archived freeze, calibrations, release config and manifest of the earlier iterations (`r3-int8/` on `semevia/v2` only) |
+| `compose.r4-local.yaml` | r4 local container check: mounts the release folder read-only because the r4 files have no public URL |
 | `app/static/examples/` | One-tap example photos (Wikimedia Commons) and `credits.json` |
 | `Dockerfile`, `compose.yaml`, `.dockerignore`, `requirements-infer.txt` | Inference image and how it runs |
 | `.github/workflows/ci.yml` | CI: test suite with fetched and verified release assets; clean-build container that must reach ready offline |
-| `tests/` | Fixture and contract tests for data, coordinates, features, detector policy, Passport, calibration and freeze, references, challenge, upload, prediction contract, bundle parity, encoder input size, INT8 hybrid head, training contract |
+| `tests/` | Fixture and contract tests for data, coordinates, features, detector policy, Passport, calibration and freeze, references, challenge, upload, prediction contract, bundle parity, encoder input size, INT8 hybrid head, training contract; r4: ensemble and Grad-CAM (`test_ensemble.py`), open-set rule (`test_open_set.py`), static UI (`test_static_ui.py`) |
 
 ## 8. Known architectural limitations
 
@@ -642,3 +884,31 @@ flowchart LR
   [eval_P5_T35.md](../eval_P5_T35.md) shows r3 FP32's result, labelled as such
   ([reports/oracle_test_ft_ckpt_98b1fb55cc6e_5d755416fd.json](../reports/oracle_test_ft_ckpt_98b1fb55cc6e_5d755416fd.json)).
 * Open limitations are also tracked as GitHub issues #1-#5 on the repository.
+
+r4 (branch `semevia/v2`) limitations, from the code and the r4 files:
+
+* **Not deployed, test pending.** The live site serves r3-int8. r4's test results do not exist in this document;
+  they will be in [eval_P5_T35.md](../eval_P5_T35.md) and the generated README results block.
+* **No public model files.** The r4 backbone, ONNX encoder, pooled heads and reference index have no URL in the
+  manifest, so CI and a clean build cannot serve r4 recognition until the team publishes them.
+* **Hybrid is deep in r4.** The tune rule set the classical weight to 0, so the hybrid and deep modes run the
+  same head file and give the same answer; the in-app "classical vs deep vs hybrid" comparison therefore shows no
+  hybrid-over-deep difference for r4. The classical mode and the classical views are unchanged.
+* **The similarity rule was implemented but not selected.** The r4 freeze recorded similarity threshold `-1.0`
+  ("no similarity rule"), so open-set refusal still rests on the probability threshold alone (issue #1 is not
+  closed by r4's data). Because a threshold value is recorded, the reference index is still required and
+  fingerprinted.
+* **The fine-tuned detector is not used.** It was trained and evaluated (candidates B and C), and the rule kept
+  the stock detector (A); `detector_config` and `refine_candidates` are in the code but inactive in the r4 bundle.
+* **Memory and compute.** With the ONNX encoder, the service also loads the PyTorch ensemble for Grad-CAM, so two
+  copies of the three networks are in memory (the ensemble file and the ONNX encoder are each about 0.78 GB,
+  `bytes` in `artifacts/release_manifest.json`, against about 17 MB for the r3 backbone file,
+  `artifacts/history/r3-int8/release_manifest.json`). The measured r4
+  server time per photo is in `reports/latency_r4_<bundle>.json`.
+* **Grad-CAM is a gradient picture of the learned branch only.** It does not include the handcrafted features and
+  is not a causal test; the member shares describe the explained class only.
+* **All-vehicles results are per box, not per car.** De-duplication is a fixed IoU rule (0.6), so two boxes on one
+  car with lower overlap are listed twice, and two touching cars with higher overlap are merged; at most 6 boxes
+  are identified. No test set measures this mode.
+* **No API test calls `/explain` or `all_vehicles`.** The Grad-CAM function and the static page are tested
+  (`tests/test_ensemble.py`, `tests/test_static_ui.py`); the endpoint and the all-vehicles path are not.

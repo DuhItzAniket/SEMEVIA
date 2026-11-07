@@ -19,7 +19,9 @@ parity: `reports/int8_container_parity.json`. Cross-validation of the classical 
 `reports/*_ft_ckpt_4f3584f597d5_9662c2e703.*` (r2) and `reports/*_ft_ckpt_2339418979e1_0920511710.*` (r1).
 
 Lane A (Aniket Kumar) answers sections 1-5 and 7; lane B (C Lakshanaa) answers sections 8-10; both answer
-section 6 (Passport) and section 11. See [ownership.md](ownership.md).
+section 6 (Passport) and section 11. Section 12 covers the v2 iteration (r4, branch `semevia/v2`, not released or
+deployed during judging): lane A the model questions, lane B the app and hosting questions. See
+[ownership.md](ownership.md).
 
 ## 1. Model choices
 
@@ -516,3 +518,122 @@ Ethics and privacy:
 * An AI coding agent helped write the code under our direction; we checked and can explain each lane. The written
   report is the team's own (AI-content limit 30%; guide in `docs/report_kit.md`, figures from
   `scripts/make_figures.py` in `reports/figures/`).
+
+## 12. The v2 iteration (r4)
+
+**Status first, every time.** r4 is on branch `semevia/v2` on the team laptop: not pushed, not merged and not
+deployed while judging runs. <https://semevia.web.app> still serves **r3-int8**, and sections 1-11 describe
+r3-int8. r4 test numbers exist only after its single test run; read them from `eval_P5_T35.md` (and the README
+"How well it works" table) once those are regenerated, never from memory. Everything below is tune-only.
+Decision record: `NEXT.md`, "Iteration v2 (r4) decision record" (written before any r4 result existed).
+
+**What changed from r3?** (lane A)
+
+Three networks instead of one, each fine-tuned separately on the same train split and packed into one file
+(`backbone_ckpt_109253a42d72.pth`, tag `ckpt_109253a42d72`; `scripts/pack_ensemble.py`):
+
+| Member | Start weights | Input | Config | Best tune top-1 (annotation crops) |
+|---|---|---|---|---|
+| ConvNeXt-Base | torchvision ImageNet-1K (`IMAGENET1K_V1`) | 384 px | `configs/train_v4_convnext_b.yaml` | 0.9558 (`reports/training/convnext_b_r4_summary.json`) |
+| EfficientNetV2-S | torchvision ImageNet-1K (`IMAGENET1K_V1`) | 384 px | `configs/train_v4_effv2s.yaml` | 0.9546 (`reports/training/effv2s_r4_summary.json`) |
+| DINOv2 ViT-B/14 | `facebook/dinov2-base` (Apache-2.0) | 336 px | `configs/train_v4_dinov2.yaml` | 0.9534 (`reports/training/dinov2_b_r4_summary.json`) |
+
+* Two new training augmentations for issue #2 (robustness), in all three configs: random downscale (p 0.2, to
+  0.2-0.6x) and random erasing (p 0.25, 2-25% of the area). Whether they help on the stress conditions is only
+  known from the r4 stress run (eval file, section 5).
+* Fusion: log-linear pooling of the members' own classifiers (fusion (ii) in the decision record), chosen on tune.
+* Encoder served as ONNX FP32 (issue #5); hybrid head served as row-wise ONNX INT8 as in r3-int8.
+* Open-set: a second reject signal (nearest-reference cosine similarity) is implemented, but the tune search did
+  not switch it on (below).
+* App: Grad-CAM heat maps, all-vehicles mode and a redesigned page (below).
+
+**How was the fusion chosen?** `scripts/select_r4.py` scored every candidate on the same tune pass:
+`reports/select_r4_tune.json`. With detector A, end-to-end top-1 was 775/815 for the fusion-(i) heads (one logistic
+head on the joined embeddings) and 778/815 for `deep_pool` and `hybrid_pool_w0` (fusion (ii)). The rule (best
+hybrid, best deep; hybrid is production unless deep is ahead by >= 0.5 pt) gave production head
+`hybrid_pool_w0`, family (ii), `deep_minus_hybrid` 0.0.
+
+**Why is the classical weight 0, and is the hybrid still a hybrid?** The hybrid variant of fusion (ii) adds the
+classical head's logits with a weight chosen on tune from {0, 0.05, 0.1, 0.2}. End to end on tune with detector A
+the four weights gave 778, 778, 777 and 776 of 815 (`reports/select_r4_tune.json`, `hybrid_pool_w*`); 0 and 0.05
+tied, and the script takes the first-listed candidate on a tie (`scripts/select_r4.py`, `best_h`), which is 0. On
+annotation crops 0 was also the best weight (tune top-1 0.9620 against 0.9595 for 0.05, 0.1 and 0.2;
+`reports/heads_tune_ckpt_109253a42d72.json`). Say it plainly: **in r4 the hybrid head is the deep head**. The two
+files have the same sha256 (`b30b6bfc...` for `head_deep.joblib` and `head_hybrid.joblib` in
+`artifacts/release_manifest.json`). The only difference is the runtime: hybrid is served through the INT8 graph,
+deep through sklearn FP32, so their probabilities can differ slightly (on tune annotation crops the INT8 and FP32
+top-1 agreed on every image, `int8_vs_fp32.top1_agreement` 1.0 in
+`reports/optimization_head_hybrid_ckpt_109253a42d72.json`). The classical mode is still its own mode, and its
+Canny and contour views remain on the page. The handcrafted features did not add accuracy on top of three
+fine-tuned networks; the fusion-(i) ablations agree (`hybrid` and `deep` both 0.9595 on annotation crops in the
+heads report). We do not claim a hybrid gain for r4.
+
+**Why detector A (stock COCO YOLO11n) and not the fine-tuned one?** A single-class YOLO11n was fine-tuned on the
+train-split boxes (`reports/training/detector_yolo11n_cars_r4_summary.json`, `scripts/train_detector.py`). As
+candidate B it was the most accurate on tune (780/815 fusion-(i) hybrid against 775 for A and C,
+`reports/select_r4_tune.json`), but it put a target box on 29 of the 40 tune negatives against 17 for A and 17 for
+C (`tune_negatives_with_target_box`). The pre-registered rule only allows candidates that let no more negatives
+through than A, so B was excluded; A and C tied at 775 and the tie goes to the earlier letter, A. A single-class
+"car" detector also boxes motorcycles and non-vehicles that COCO's class mapping drops: the motorcycle example
+photo (`tw_tune_03`) gets a box from B but not from A (`tune_negative_rows` in the same file). This is a choice we
+made against accuracy on purpose, before seeing any test number.
+
+**Why no similarity threshold?** The freeze searched pairs (probability threshold, similarity threshold) on tune
+positives and the 40 tune negatives with the rule "fewest tune negatives accepted while keeping >= 95% of correctly
+classified tune positives; ties: higher retention, lower thresholds" (`artifacts/production_freeze.json`,
+`reject.rule` and `reject.table`; similarity grid from quantiles of correct tune positives). At the chosen
+probability threshold 0.4, no similarity value in the grid rejected an extra tune negative, and every similarity
+threshold in the grid (other than off) rejected more known cars, so the tie rule chose similarity off (`similarity_threshold: -1.0`,
+the probability threshold alone). So issue #1 is not solved by the similarity signal: it is implemented, tested
+(`tests/test_open_set.py`) and pre-registered, but the data did not support using it. Read the per-row values from
+the table, not from memory.
+
+**Did the ONNX encoder change the results?** Accepted only if the maximum absolute embedding difference on all 815
+tune crops is <= 1e-3 and every argmax agrees. Measured 4.5e-5, and 815/815 equal argmax for both served heads
+(`reports/onnx_parity_r4_ckpt_109253a42d72.json`). The INT8 hybrid head lost 0.0 pt tune top-1
+(`int8_top1_drop_pp`, `reports/optimization_head_hybrid_ckpt_109253a42d72.json`) and was rebuilt byte-identically
+on Linux in the Docker build (`check-derived`, local container check). There is still no INT8 encoder.
+
+**What does r4 cost in speed?** (lane A and B) Three encoders instead of one. In the local container (2 CPUs,
+`SEMEVIA_TORCH_THREADS=2`) the server p50 on 30 tune photos was 1512.7 ms and p95 1624.4 ms, within the
+pre-registered limit of 2.0 s (`reports/latency_r4_ens_ckpt_109253a42d72_5ec21584b7.json`); most of each request is
+`features_and_classifier_ms`, detection is a small part. Offline batch timing tells the same story: features and
+heads took 572.1 ms per crop with 12 threads for r4 (`reports/e2e_tune_ens_ckpt_109253a42d72_5ec21584b7.json`,
+`latency_ms`) against 61.9 ms per crop with 4 threads for r3-int8
+(`reports/e2e_test_ft_ckpt_98b1fb55cc6e_f3734d4f40.json`), so r4 is slower per crop even with three times the
+threads. Warm-up at start-up was 21161 ms (`warmup_ms` in the latency file). Memory: about 3.1 GiB of the 4 GiB
+limit in the local container check, so Cloud Run would need 8 GiB (`docs/hosting_lock.md`). The trade is
+accuracy for latency and memory; whether the accuracy gain holds on test is only known from the test run.
+
+**Did r4 pass its release rule?** Part (1) needs tune end-to-end production top-1 >= 772/815 (`NEXT.md`); the
+standard `scripts/evaluate.py --partition tune` run gave 778/815 for hybrid
+(`reports/e2e_tune_ens_ckpt_109253a42d72_5ec21584b7.json`). Tune also chose the epochs, detector and fusion, so
+this number is optimistic (`note` in `reports/select_r4_tune.json`). Part (3), the latency limit, passed (latency
+file, `passed`). Part (2), tests, release verify and container check, ran in the local container check. The
+outcome and the test results are in `eval_P5_T35.md` ("Model iterations") once it is regenerated.
+
+**How many times has the test split been used?** If r4 runs on test, that is the fifth end-to-end use (r1, r2, r3,
+r3-int8, r4), plus the stress conditions, the 40 held-out negatives and one ground-truth-crop run, all listed in the
+decision record and disclosed in the eval file's status line.
+
+**New app features** (lane B; `app/main.py`, `app/static/`):
+* `/explain`: Grad-CAM heat map for the deep and hybrid modes (`src/passport/gradcam.py`). The heads are affine in
+  the learned embedding, so the gradient of the class logit with respect to the embedding is exact; it is
+  back-propagated to each member's last feature map (CNN) or token map (ViT), and the member maps are averaged
+  with weights equal to each member's share of the positive evidence. It works for any of the affine heads, over
+  one backbone or the ensemble. Handcrafted features have no spatial gradient, so they are left out of the map;
+  the Evidence Challenge measures their effect instead. A heat map shows where the score is sensitive, not proof
+  of what the model "looked at". With the ONNX encoder runtime the app also loads the PyTorch networks for
+  Grad-CAM, which is part of the memory cost.
+* All-vehicles mode: deep and hybrid modes identify up to 6 vehicle boxes per photo (`MAX_VEHICLES` in
+  `app/main.py`) with the same crop policy, head and calibration as the primary target.
+* Redesigned page: light/dark themes, motion, heat-map panel, every-car view, batch upload with CSV export, a
+  history kept only in the browser (`localStorage`, optional), camera capture and paste from the clipboard
+  (`app/static/app.js`, `app/static/index.html`; tests in `tests/test_static_ui.py`).
+
+**What did not work in r4?** Say these before you are asked:
+* The handcrafted branch added nothing (classical weight 0), so r4's hybrid equals its deep mode.
+* The fine-tuned detector was more accurate on tune but let more tune negatives through, so it is not used.
+* The similarity reject signal was not chosen; open-set rejection is still the probability threshold alone.
+* r4 is slower and needs more memory than r3-int8, and its image is larger (`docs/hosting_lock.md`).
+* All r4 numbers above are tune numbers chosen on tune, hence optimistic.

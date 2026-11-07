@@ -11,12 +11,24 @@ published `head_hybrid.joblib` (section 5.6). No new public file was uploaded. I
 calibrated again on INT8 logits, deployed (now on Google Cloud Run) and evaluated once on the official test
 split (sections 5.6 and 8). The earlier iterations, **r1**, **r2** and **r3** (FP32 head, bundle
 `ft_ckpt_98b1fb55cc6e_5d755416fd`), were each frozen and evaluated once on test; they are superseded and kept as
-history (sections 5.3 to 5.5). The file `artifacts/release_config.json` always names the bundle that is
-currently released.
+history (sections 5.3 to 5.5). The file `artifacts/release_config.json` always names the bundle that the
+checkout builds.
+
+**Branch `semevia/v2` (iteration r4, update 2026-11-08).** On this branch the repository holds iteration **r4**:
+a three-network ensemble (ConvNeXt-Base, EfficientNetV2-S, DINOv2 ViT-B/14), log-linear pooling heads, an ONNX
+FP32 encoder, Grad-CAM, an all-vehicles mode and a redesigned page (section 5.7). r4 has been frozen and
+calibrated (bundle `ens_ckpt_109253a42d72_461a1a1755`) and its single test run is in progress. The branch is kept
+on the team laptop, not pushed and not merged while hackathon judging runs, and the live site
+<https://semevia.web.app> still serves r3-int8 until the team deploys r4 after judging. Where this document
+describes the live service, it describes r3-int8.
 
 **Rule for this document:** no metric is typed here by hand. Every result lives in a generated file:
 [eval_P5_T35.md](../eval_P5_T35.md) (written by `scripts/report.py`) or the `reports/*.json` file linked
 next to the claim. Counts that are fixed by the data or the design (for example 196 classes) are stated.
+One exception, because r4's test results are not reported yet: section 5.7 copies a few **tune-split** values
+from the `reports/*.json` file named next to each one. They are selection-set numbers (tune chose the epochs,
+detector and fusion), so they are optimistic. No r4 test number appears in this document; r4's test results will
+be in [eval_P5_T35.md](../eval_P5_T35.md) and the generated README results block.
 
 ## 1. Problem and goals
 
@@ -151,7 +163,9 @@ Purpose: choose the reject threshold and measure false acceptance on inputs that
 ## 3. Architecture
 
 [docs/architecture.md](architecture.md) holds more diagrams. The two diagrams below were checked
-against `app/main.py`, `src/` and `scripts/`.
+against `app/main.py`, `src/` and `scripts/` for r3-int8. The r4 changes to the request flow (ensemble encoder,
+ONNX graph with one input per member, pooled heads, open-set step, all-vehicles mode, `/explain`) are drawn and
+described in [docs/architecture.md](architecture.md), section 2, "Iteration r4".
 
 ### 3.1 One request at runtime
 
@@ -267,6 +281,19 @@ and, after the freeze and final calibration, `promote_bundle.py --backbone <ckpt
 | References | 3 training crops per class nearest the class centroid (max 588), cosine similarity | `src/passport/references.py` |
 | Serving | FastAPI + static HTML/JS, one container, 2 CPUs and 4 GB | `app/`, `Dockerfile`, `compose.yaml` |
 
+r4 (branch `semevia/v2`) changes these rows:
+
+| Part | r4 choice | Code |
+|---|---|---|
+| Detector | Unchanged (stock COCO YOLO11n, variant A); a fine-tuned YOLO11n was trained and tested on tune as candidates B and C but not selected | `src/models/detector.py`, `src/release.py: detector_config` |
+| CNN / ViT | Ensemble file of three fine-tuned networks: ConvNeXt-Base 384 px and EfficientNetV2-S 384 px (torchvision ImageNet-1K weights), DINOv2 ViT-B/14 336 px (`facebook/dinov2-base`, Apache-2.0); joined embedding 1024 + 1280 + 1536 = 3840 | `src/models/backbone.py`, `configs/train_v4_*.yaml` |
+| Encoder runtime | ONNX FP32, one graph with inputs `input0..input2` | `src/models/export_onnx.py`, `src/models/inference.py` |
+| Heads | Deep and hybrid: log-linear pooling of the members' own classifiers (fixed coefficients); hybrid classical weight 0, so the hybrid head file is the deep head file. Classical head unchanged | `src/models/heads.py: pooled_head`, `configs/heads_r4.yaml` |
+| Hybrid head runtime | Final layer as row-wise ONNX INT8, as in r3-int8 | `src/models/head_onnx.py` |
+| Out-of-scope inputs | Probability threshold plus an optional nearest-reference similarity threshold; tune chose no similarity threshold | `src/passport/calibration.py: choose_open_set`, `app/main.py: _apply_novelty` |
+| Explanation | Evidence Challenge plus Grad-CAM on request (`POST /explain`) | `src/passport/gradcam.py` |
+| Several vehicles | Optional all-vehicles mode: every box with score >= 0.25, de-duplicated, at most 6 | `app/main.py: _identify_vehicles` |
+
 ## 4. Interfaces
 
 * Contract: [docs/api_schema.json](api_schema.json) (`semevia.v1`). Identity fields use explicit nulls;
@@ -283,6 +310,24 @@ and, after the freeze and final calibration, `promote_bundle.py --backbone <ckpt
 * Every response carries provenance: bundle id, app version, detector version, asset hashes, calibration
   kind (development or final), hybrid head runtime and backbone status text, so a saved Passport can be matched to the model
   that produced it.
+* **r4 additions** (branch `semevia/v2`; all additive, `schema_version` stays `semevia.v1`; field names from
+  `app/main.py`, contract in [docs/api_schema.json](api_schema.json)):
+  * `POST /explain` with `{"request_id": ...}` returns `request_id`, `state` (`complete`), `method`
+    (`"Grad-CAM"`), `mode`, `class` (the explained class, `score` null), `members` (one `{arch, share,
+    contribution}` per network), `share_definition`, `overlay_url`, `heat_url`, `duration_ms` and `note`.
+    Errors: 404 `expired`, 409 `unavailable` (classical mode or no target), 503 `not_ready` or `busy`, 500
+    `internal_error`.
+  * `POST /predict` accepts the form field `all_vehicles` (`1`, `true`, `yes` or `on`). In deep or hybrid mode with a
+    detected target the response gains `vehicles` (per box: `index`, `primary`, `box`, `detector_score`,
+    `coco_class`, `top3`, `decision_state`, `candidate_count`, `supported_answer`, `calibrated`, `crop_url`) and
+    `timings.all_vehicles_ms`; otherwise it carries `vehicles_state` (`not_requested` or
+    `not_available_for_this_result`).
+  * Every `/predict` response has an `explain` object (`not_requested` or `unavailable` with a `reason`), and
+    `cnn_diagnostic.state` is `"see explain"` when recognition is loaded.
+  * The Passport gains `nearest_reference_similarity` and `similarity_threshold` (when the reference index is
+    loaded), and the reason code `far_from_training_references` (production mode only, decision `rejected`).
+  * `GET /readyz` gains `members` (network names in ensemble order), `features` (`explain`, `all_vehicles`,
+    `max_vehicles`) and `app_version`.
 
 ## 5. Model development log
 
@@ -302,8 +347,9 @@ and, after the freeze and final calibration, `promote_bundle.py --backbone <ckpt
    freeze record and calibrations of r1, r2 and r3 (FP32 head) are archived in
    [artifacts/history/r1/](../artifacts/history/r1/), [artifacts/history/r2/](../artifacts/history/r2/) and
    [artifacts/history/r3/](../artifacts/history/r3/); the top-level `artifacts/production_freeze.json` and
-   `artifacts/calibration_final.json` were rewritten by the r3-int8 freeze and final calibration and now
-   describe r3-int8.
+   `artifacts/calibration_final.json` were rewritten by the r3-int8 freeze and final calibration and describe
+   r3-int8 on `semevia/implementation`. On `semevia/v2`, r3-int8's records are archived in
+   [artifacts/history/r3-int8/](../artifacts/history/r3-int8/) and the top-level files describe r4.
 6. A new iteration designed after an earlier test result is known is **pre-registered** in `NEXT.md` (its
    decision record, committed before its own test run), so the release decision cannot depend on the new
    test result.
@@ -508,6 +554,113 @@ r3-int8 decision record and r3 archive `b85ddae` 09:58; INT8 head implementation
 `5b0961a` 10:15; r3-int8's single test run and reports `2e55498` 10:49. More detail:
 [docs/timeline.md](timeline.md).
 
+### 5.7 Iteration r4 (branch `semevia/v2`): three-network ensemble — frozen, test run in progress
+
+**Status.** Frozen and finally calibrated; the single test run is in progress. r4 is not deployed: the live site
+serves r3-int8. No r4 test number exists in this document; r4's test results will be in
+[eval_P5_T35.md](../eval_P5_T35.md) and the generated README results block. All values below are **tune-split**
+values copied from the file named next to them.
+
+**Pre-registration.** "Iteration v2 (r4) decision record" in [NEXT.md](../NEXT.md), written while the members
+were training and before any r4 result existed. It fixes the members and their recipes, the three detector
+candidates and the detector rule, the two fusion families and the fusion rule, the open-set search, the ONNX
+encoder acceptance, the hybrid head runtime rule, and the release rule: r4 replaces r3-int8 only if (1) its tune
+end-to-end production top-1 is at least 772/815, (2) every pipeline check passes, and (3) the local container
+with 2 CPU threads has a server p50 of at most 2.0 s per photo; otherwise r4 never touches the test split.
+
+**Why.** The PS5 comparison the team made (`SEMEVIA_demo/PS5_comparison.md`, cited in the decision record) showed
+stronger entries using ConvNeXt-class backbones, fine-tuned detectors, ensembles and richer interfaces. r4 also
+targets the open GitHub issues #1 (open-set refusal), #2 (robustness) and #5 (ONNX encoder).
+
+**Members.** Three architecture families trained separately on the same train split, best epoch by tune top-1 on
+annotation crops (`configs/train_v4_convnext_b.yaml`, `train_v4_effv2s.yaml`, `train_v4_dinov2.yaml`): bf16
+autocast, AdamW, warmup + cosine, label smoothing 0.1, stochastic depth, and two augmentations added for issue #2,
+random downscale (p 0.2, to 0.2-0.6 of the size) and random erasing (p 0.25, 2-25% of the area). Best fine-tuned
+tune top-1 recorded by the training runs: ConvNeXt-Base 0.9558 after 24 fine-tuning epochs
+([reports/training/convnext_b_r4_summary.json](../reports/training/convnext_b_r4_summary.json)), EfficientNetV2-S
+0.9546 after 23 ([reports/training/effv2s_r4_summary.json](../reports/training/effv2s_r4_summary.json)), DINOv2
+ViT-B/14 0.9534 after 24 ([reports/training/dinov2_b_r4_summary.json](../reports/training/dinov2_b_r4_summary.json)).
+`scripts/pack_ensemble.py` packed them into one file (tag `ckpt_109253a42d72`).
+
+**Fusion (heads on cached annotation crops,
+[reports/heads_tune_ckpt_109253a42d72.json](../reports/heads_tune_ckpt_109253a42d72.json)).** Family (i), one
+logistic head on the 3840-d joined embedding (hybrid: plus the 64 PCA handcrafted values, 3904 inputs; as in
+r1-r3), reached tune top-1 0.9595 for both deep and hybrid.
+Family (ii), the pooled members' classifiers, reached 0.9620 with classical weight 0, and 0.9595 with each of the
+weights 0.05, 0.1 and 0.2. In the same file the members' own classifiers score 0.9558 (ConvNeXt-Base), 0.9546
+(EfficientNetV2-S) and 0.9521 (DINOv2; the training run recorded 0.9534 for it, measured by a different script).
+
+**Selection (end to end on tune, one pass by `scripts/select_r4.py`,
+[reports/select_r4_tune.json](../reports/select_r4_tune.json)).** End-to-end top-1 out of 815 and the number of
+the 40 tune negatives for which a target box was selected:
+
+| Detector | (i) hybrid | (ii) `hybrid_pool_w0` / `deep_pool` | Tune negatives with a target box |
+|---|---|---|---|
+| A, stock COCO YOLO11n | 775 | 778 | 17 |
+| B, fine-tuned YOLO11n | 780 | 784 | 29 |
+| C, COCO gate + fine-tuned boxes | 775 | 778 | 17 |
+
+The detector rule allows only candidates with no more tune negatives reaching a target box than A, so B was
+excluded; A and C tied and the tie went to the earlier letter, A. On A, `hybrid_pool_w0` and `hybrid_pool_w0.05`
+tied at 778 and the earlier-listed candidate (`w0`) was taken; `w0.1` and `w0.2` gave 777 and 776. Deep and
+hybrid were level, so hybrid stays the production mode, and with weight 0 the served hybrid head is the deep head
+(same sha256, `b30b6bfc...`, in `artifacts/release_manifest.json`).
+
+**Release rule.** (1) The standard `scripts/evaluate.py --partition tune` run of the chosen bundle gives hybrid
+(production) and deep end-to-end top-1 778/815, and classical 53/815
+([reports/e2e_tune_ens_ckpt_109253a42d72_5ec21584b7.json](../reports/e2e_tune_ens_ckpt_109253a42d72_5ec21584b7.json)),
+above the 772/815 bar. (2) The pipeline checks (full pytest suite, `python -m src.release verify`, the local
+container, and the INT8 hybrid head rebuilt byte-identical inside the Linux container by `src.release
+check-derived`) and (3) the latency rule were run by `scripts/r4_stage_c.py`; its record
+(`C:/semevia/r4_stage_c_result.json`, outside Git) marks both rules as passed. Latency: server p50 1512.7 ms and
+p95 1624.4 ms over 30 tune photos in the container with 2 CPUs
+([reports/latency_r4_ens_ckpt_109253a42d72_5ec21584b7.json](../reports/latency_r4_ens_ckpt_109253a42d72_5ec21584b7.json);
+measured with the development calibration, which does not change the computation).
+
+**Runtimes.** ONNX FP32 encoder: on the 815 tune annotation crops the maximum absolute embedding difference from
+PyTorch was 4.5e-5 (rule: at most 1e-3), and both served heads gave the same argmax on 815 of 815 crops
+([reports/onnx_parity_r4_ckpt_109253a42d72.json](../reports/onnx_parity_r4_ckpt_109253a42d72.json)), so the app
+serves `encoder_runtime: onnx_fp32`. INT8 hybrid head: tune top-1 drop 0.0 points, file size 754,192 bytes
+against 3,011,514 for the FP32 ONNX head
+([reports/optimization_head_hybrid_ckpt_109253a42d72.json](../reports/optimization_head_hybrid_ckpt_109253a42d72.json)),
+so the hybrid head's final layer is INT8 as in r3-int8.
+
+**Open-set (issue #1).** `scripts/freeze.py --open-set` searched (probability threshold, nearest-reference
+similarity threshold) pairs on tune positives and the 40 tune negatives with the pre-registered rule (section
+6.4). It chose probability threshold 0.4 and the grid's "no similarity rule" value, -1.0
+([artifacts/production_freeze.json](../artifacts/production_freeze.json),
+[artifacts/calibration_final.json](../artifacts/calibration_final.json)). So the similarity signal is implemented,
+reported in the Passport whenever the reference index is loaded, and fingerprinted, but among the pairs that kept at least 95% of the correctly
+classified tune positives, none with a similarity threshold accepted fewer tune negatives than the chosen
+probability threshold alone. The r4 reject rule is therefore in effect the probability threshold alone.
+
+**What did not work, or was not shown to work.**
+
+* The fine-tuned detector (B) had the best end-to-end tune top-1, but let 29 tune negatives reach a target box
+  against 17 for the stock detector, so the rule excluded it. Box refinement (C) gave the same tune end-to-end
+  counts as A for every head except `hybrid_pool_w0.2` (775 against 776), so it brought no gain.
+  r4 ships the stock COCO detector.
+* The classical branch added nothing on tune: every classical weight above 0 scored the same or lower. The r4
+  hybrid mode is therefore identical to deep; "hybrid" in r4 is a name for the production head, not a fusion that
+  the data supported.
+* The concatenated-embedding head (family i) scored below logit pooling on tune.
+* The similarity reject rule was not selected (above). Issue #1 stays open in substance.
+* The two robustness augmentations were used in every member, and no r4 member was trained without them, so their
+  separate effect is not measured. The test stress conditions will compare r4 with earlier iterations, but that
+  comparison also changes the networks.
+* Grad-CAM maps and the all-vehicles mode are not evaluated against any labelled data; they are explanation and
+  convenience features.
+
+**Freeze and calibration.** `scripts/r4_stage_d.py`: freeze with `--open-set` on tune data (bundle at the freeze
+`ens_ckpt_109253a42d72_5ec21584b7`, fingerprint `41ce23d8...`), calibration partition run, final calibration,
+final promotion (bundle `ens_ckpt_109253a42d72_461a1a1755`), container reload, then the single test run. The
+r3-int8 records are archived in [artifacts/history/r3-int8/](../artifacts/history/r3-int8/).
+
+**App changes shipped with r4** (described in [docs/architecture.md](architecture.md), section 2, "Iteration r4";
+demo flow in [docs/demo.md](demo.md)): `POST /explain` (Grad-CAM), all-vehicles mode, the open-set fields in the
+Passport, new `/readyz` fields, and a redesigned page (themes, motion that respects reduced-motion settings,
+heat-map panel, every-car view, batch with CSV export, local history, camera, paste).
+
 ## 6. Passport and challenge semantics
 
 ### 6.1 Probabilities
@@ -544,6 +697,18 @@ negatives. Held-out false acceptance on the 40 test negatives for the released r
 [eval_P5_T35.md](../eval_P5_T35.md) (section 6) and
 [reports/negatives_test_ft_ckpt_98b1fb55cc6e_f3734d4f40.json](../reports/negatives_test_ft_ckpt_98b1fb55cc6e_f3734d4f40.json).
 
+**r4 open-set extension (branch `semevia/v2`).** The rule becomes "reject if the highest calibrated probability
+is below `threshold` OR the cosine similarity of the upload's embedding to its nearest curated training reference
+is below `similarity_threshold`" (`reject.rule` in `artifacts/calibration_final.json`). Both values are chosen at
+the freeze by `choose_open_set` (`src/passport/calibration.py`): the probability grid is the one in
+`configs/calibration.yaml`; the similarity grid is "no similarity rule" (-1.0) plus the 0.5%, 1%, 2%, 3%, 5% and
+10% quantiles of the correctly classified tune positives' similarities; among pairs that keep at least 95% of the
+correctly classified tune positives, the pair accepting the fewest tune negatives wins (ties: higher retention,
+then lower thresholds). A rejection by the similarity part (production mode only) adds the reason code
+`far_from_training_references`;
+the Passport always reports `nearest_reference_similarity` and `similarity_threshold` when the index is loaded.
+For r4 the search chose no similarity rule (section 5.7), so r4's refusals come from the probability threshold.
+
 Behaviours seen on the live r3 (FP32 head) container (demo observations, not metrics; not re-checked one by one
 for r3-int8):
 
@@ -578,6 +743,19 @@ original (zA − zB) minus the variant's (zA − zB), in raw logits. Positive me
 A's lead. This measures sensitivity to a perturbation; cells are not car parts and the result is not
 proof that a region identifies a maker. The variants are outside the clean calibration; every challenge
 response carries a label that says so (`DIAGNOSTIC_LABEL`).
+
+### 6.7 Grad-CAM heat map (r4, `POST /explain`)
+
+The heat map shows where the learned network(s) found evidence for the result's top-probability class. It is
+computed on request, after the answer, on the same crop (`src/passport/gradcam.py`). The deep and hybrid heads are
+affine in the learned embedding, so the gradient of the class logit with respect to the embedding is exact and
+constant; for each network that gradient is back-propagated to its last spatial feature map (CNNs) or to the
+tokens entering its last transformer block (DINOv2), giving a standard Grad-CAM map. The three maps are combined
+with weights equal to each network's share of the positive evidence for the class; the response lists the shares
+(`members`) and says how they are defined (`share_definition`). This is a gradient-based picture of the learned
+branch only: handcrafted features have no spatial gradient and are not shown, and a bright region is not proof
+that the region decides the identity. The Evidence Challenge (section 6.6) remains the causal test, and it covers
+the handcrafted features. Classical mode has no learned branch, so it has no heat map.
 
 ## 7. Evaluation plan
 
@@ -676,6 +854,19 @@ Figures for the report are drawn from the saved report files by `scripts/make_fi
 | Evaluation honesty | Freeze before one test run per iteration; later iterations pre-registered; all four iterations reported | Report only the better iteration | Avoids choosing results from the test split |
 | Headline protocol | End to end (detector box must match), plus the standard ground-truth-crop protocol | Ground-truth crop only | End to end is what the app does; the standard number allows comparison with published work |
 
+r4 decisions (branch `semevia/v2`; the rows above describe r1 to r3-int8 and stay as history):
+
+| Decision | Chosen | Alternatives considered | Why |
+|---|---|---|---|
+| Backbone | Ensemble of ConvNeXt-Base, EfficientNetV2-S and DINOv2 ViT-B/14, packed in one file | One larger single backbone | Reason stated in `configs/train_v4_convnext_b.yaml`: three different families (modern CNN, compound-scaled CNN, self-supervised ViT) so that their errors overlap less; one file keeps the bundle, caches and fingerprint unchanged in form |
+| Fusion | Log-linear pooling of the members' own classifiers (chosen on tune by a pre-registered rule) | One logistic head on the joined embedding (family i) | Higher end-to-end tune top-1 (section 5.7); it is one linear layer, so the INT8, Passport and Grad-CAM code apply unchanged |
+| Classical weight in hybrid | 0 (chosen on tune) | 0.05, 0.1, 0.2 | No weight above 0 improved tune; the hybrid mode is therefore the deep head in r4 |
+| Detector | Stock COCO YOLO11n (A) | Fine-tuned YOLO11n (B); COCO gate + fine-tuned boxes (C) | Pre-registered rule: B let more tune negatives reach a target box; C tied with A and the tie went to A |
+| Encoder runtime | ONNX FP32, one graph with one input per member | PyTorch FP32 | Passed the 815-crop parity rule; recalibration and the reference index were redone in the r4 chain anyway |
+| Out-of-scope inputs | Probability threshold plus an optional nearest-reference similarity threshold, both chosen on tune | Probability threshold only | The similarity signal is cheap (the index already exists); tune chose no similarity threshold |
+| Explanation | Evidence Challenge plus Grad-CAM on request | Grad-CAM only | Grad-CAM shows the learned networks' spatial evidence in one picture; the Challenge stays the causal test and covers handcrafted features |
+| Several cars in a photo | Optional all-vehicles mode, same head and calibration per box, at most 6 | Primary target only | Street photos often show several cars; the Passport, Challenge and heat map still describe the primary target |
+
 ## 10. Limitations and risks
 
 * **Dataset scope:** 196 categories, newest model year 2012, mostly clean catalogue-style photos. Newer
@@ -720,6 +911,11 @@ Figures for the report are drawn from the saved report files by `scripts/make_fi
 * Open limitations are also tracked as GitHub issues #1-#5 on the repository.
 * **No GPU on the development laptop:** training ran on a second laptop with an NVIDIA GPU
   ([docs/resource_lock.md](resource_lock.md), `NEXT.md`); serving and all reported latency use CPU.
+* **r4 (branch `semevia/v2`):** not deployed and its test result is pending; its model files have no public URL
+  yet; its hybrid mode equals deep (classical weight 0); its similarity reject rule was not selected, so open-set
+  refusal is no stronger by design than r3-int8's; the fine-tuned detector is not used; the service holds both the
+  ONNX and the PyTorch ensemble in memory (the PyTorch copy is for Grad-CAM); the test split will have been used end
+  to end a fifth time, as pre-registered. Details: [docs/architecture.md](architecture.md), section 8.
 
 ## 11. Ethics and privacy
 
@@ -754,6 +950,9 @@ Figures for the report are drawn from the saved report files by `scripts/make_fi
 * To reproduce the results, follow the runbook steps for one iteration with `configs/train.yaml` (r1),
   `configs/train_v2.yaml` (r2) or `configs/train_v3.yaml` (r3; the release r3-int8 uses the same backbone and
   promotes with `--hybrid-head onnx_int8` after `scripts/optimize_head.py`, section 3.2), then run
-  `python scripts/report.py --team-id T35 --usns ...` to regenerate [eval_P5_T35.md](../eval_P5_T35.md).
+  `python scripts/report.py --team-id T35 --usns ...` to regenerate [eval_P5_T35.md](../eval_P5_T35.md). For r4
+  (branch `semevia/v2`): the three `configs/train_v4_*.yaml` runs, `scripts/pack_ensemble.py`, the detector
+  scripts, `scripts/select_r4.py`, then `scripts/r4_stage_b.py`, `r4_stage_c.py` and `r4_stage_d.py` (order and
+  outputs in [docs/architecture.md](architecture.md), section 4, "r4 order of steps").
 * CI ([.github/workflows/ci.yml](../.github/workflows/ci.yml)) reruns the tests and a clean, offline
   container build on every push (section 7).

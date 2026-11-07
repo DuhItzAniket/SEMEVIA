@@ -1,16 +1,17 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "semevia.api.v1",
-  "title": "SEMEVIA API contract v1 (frozen in P0)",
-  "description": "Response contract for POST /predict and POST /challenge. Identity fields use explicit nulls, never placeholder values. Boxes are float [left, top, right, bottom], zero-based half-open, in the coordinate frame of the decoded upload after EXIF orientation is applied. class_id is 0..195; original_class_id = class_id + 1.",
+  "title": "SEMEVIA API contract v1 (frozen in P0; additive r4 fields on branch semevia/v2)",
+  "description": "Response contract for POST /predict, POST /challenge, POST /explain and GET /readyz. Identity fields use explicit nulls, never placeholder values. Boxes are float [left, top, right, bottom], zero-based half-open, in the coordinate frame of the decoded upload after EXIF orientation is applied. class_id is 0..195; original_class_id = class_id + 1. schema_version stays semevia.v1 on branch semevia/v2: every r4 field is an addition, nothing earlier was renamed or removed. The live service (r3-int8) does not have the fields marked r4.",
   "endpoints": {
-    "GET /healthz": "Process alive. Always 200 when the server runs.",
-    "GET /readyz": "200 only when every artifact in the release manifest is loaded, checksum-verified and a real warmup inference has completed; otherwise 503 with reasons.",
-    "POST /predict": "multipart/form-data: file (image), mode (classical|deep|hybrid, optional). Returns PredictResponse.",
+    "GET /healthz": "Process alive. Always 200 when the server runs: {status: alive, version}.",
+    "GET /readyz": "200 only when every artifact in the release manifest is loaded, checksum-verified and a real warmup inference has completed (ReadyResponse); otherwise 503 with {ready: false, reasons}.",
+    "POST /predict": "multipart/form-data: file (image), mode (classical|deep|hybrid, optional; anything else means the default mode), all_vehicles (optional, r4; 1, true, yes or on turns it on; deep and hybrid only). Returns PredictResponse.",
     "POST /challenge": "application/json: {request_id}. Runs the six-region challenge on that request's frozen crop. Returns ChallengeResponse.",
+    "POST /explain": "r4. application/json: {request_id}. Grad-CAM heat map of the learned network(s) for the top answer of that request (deep or hybrid mode, detected target). Returns ExplainResponse. HTTP 200 complete, 404 expired, 409 unavailable for this result, 503 not_ready or busy, 500 internal_error.",
     "GET /benchmarks": "Precomputed benchmark summary with populations and artifact IDs (not per-upload accuracy).",
-    "GET /reference/{ref_id}": "Packaged training-reference thumbnail (training split only).",
-    "GET /request-image/{request_id}/{name}": "Request-scoped diagnostic image held in memory with expiry; never a filesystem path."
+    "GET /reference/{ref_id}": "Packaged training-reference thumbnail (training split only). Not implemented: Stanford Cars images are licensed for non-commercial research only (docs/design.md, section 6.5).",
+    "GET /request-image/{request_id}/{name}": "Request-scoped diagnostic image held in memory with expiry; never a filesystem path. r4 adds vehicle_<index>.jpg (all-vehicles crops), heat_overlay.jpg and heat.png (after POST /explain)."
   },
   "$defs": {
     "status": {"enum": ["ok", "uncertain", "no_vehicle", "invalid_image", "busy", "error"]},
@@ -26,7 +27,7 @@
         "family": {"type": ["string", "null"]},
         "model": {"type": "string"},
         "year": {"type": "integer"},
-        "score": {"type": "number"}
+        "score": {"type": ["number", "null"], "description": "null only in ExplainResponse.class"}
       }
     },
     "detection": {
@@ -34,25 +35,58 @@
       "properties": {
         "state": {"enum": ["detected", "no_vehicle", "unavailable"]},
         "selected_box": {"$ref": "#/$defs/box"},
+        "selected_index": {"type": ["integer", "null"], "description": "index of the selected box in candidates"},
         "detector_score": {"type": ["number", "null"]},
         "candidate_count": {"type": "integer"},
         "candidates": {"type": "array", "items": {"type": "object", "properties": {"box": {"$ref": "#/$defs/box"}, "score": {"type": "number"}, "coco_class": {"type": "string"}}}},
         "selection_rule": {"type": "string"},
         "threshold": {"type": "number"},
-        "detector_version": {"type": "string"}
+        "detector_version": {"type": "string", "description": "yolo11n:<sha12> for the stock COCO detector (r1-r4); a release with detector variant C appends +box:<sha12> of the fine-tuned refiner; variant B names the fine-tuned weights"}
       }
+    },
+    "reason_code": {
+      "type": "string",
+      "description": "Passport reason codes (src/passport/decision.py, app/main.py): no_eligible_detection, no_prediction, no_matching_calibration_bundle, max_probability_below_reject_threshold, empty_candidate_set, no_shared_make, specificity_<level>, classifier_not_available, and (r4) far_from_training_references: the embedding's cosine similarity to its nearest curated training reference is below the frozen similarity_threshold (production mode only; adds decision_state rejected)."
     },
     "passport": {
       "type": "object",
       "properties": {
         "decision_state": {"enum": ["exact_candidate", "ambiguous", "rejected", "inadequate", "detection_failed", "comparison_only", "unavailable"]},
-        "reason_codes": {"type": "array", "items": {"type": "string"}},
+        "reason_codes": {"type": "array", "items": {"$ref": "#/$defs/reason_code"}},
         "accepted_identity": {"oneOf": [{"$ref": "#/$defs/class_entry"}, {"type": "null"}]},
         "candidate_set": {"type": "array", "items": {"type": "integer"}},
         "candidate_count": {"type": "integer"},
         "set_convention": {"type": "string"},
         "specificity": {"type": "object", "properties": {"level": {"enum": ["category", "family", "make", "root", "empty", "full_set"]}, "label": {"type": ["string", "null"]}}},
-        "calibration": {"type": "object", "properties": {"bundle_id": {"type": "string"}, "kind": {"enum": ["development", "final"]}, "alpha": {"type": "number"}, "q": {"type": ["number", "null"]}, "n": {"type": "integer"}, "quantile_mode": {"enum": ["order_statistic", "full_set"]}}}
+        "calibration": {"type": "object", "properties": {"bundle_id": {"type": "string"}, "kind": {"enum": ["development", "final"]}, "alpha": {"type": "number"}, "q": {"type": ["number", "null"]}, "n": {"type": "integer"}, "quantile_mode": {"enum": ["order_statistic", "full_set"]}}},
+        "nearest_reference_similarity": {"type": ["number", "null"], "description": "r4. Cosine similarity (4 decimals) of the request embedding to its nearest entry in the curated training-reference index (src/passport/references.py: max_similarity); null if the embedding has zero or non-finite norm. Present in every mode whenever the reference index is loaded and an embedding exists; absent otherwise. Not a probability."},
+        "similarity_threshold": {"type": ["number", "null"], "description": "r4. The frozen similarity limit from the calibration file (reject.similarity_threshold), or null when the calibration has none. The r4 freeze recorded -1.0, the grid's 'no similarity rule' value: cosine similarity is never below -1, so with -1.0 only a null similarity can trigger far_from_training_references. Present under the same condition as nearest_reference_similarity."}
+      }
+    },
+    "vehicle": {
+      "type": "object",
+      "description": "r4 all-vehicles mode: one entry per identified vehicle box (app/main.py: _identify_vehicles).",
+      "required": ["index", "primary", "box", "detector_score", "coco_class", "top3", "decision_state", "candidate_count", "supported_answer", "calibrated", "crop_url"],
+      "properties": {
+        "index": {"type": "integer", "description": "index into detection.candidates"},
+        "primary": {"type": "boolean", "description": "true for the selected target (detection.selected_index); its numbers are the main result's, reused"},
+        "box": {"$ref": "#/$defs/box"},
+        "detector_score": {"type": "number"},
+        "coco_class": {"type": "string"},
+        "top3": {"type": "array", "maxItems": 3, "items": {"$ref": "#/$defs/class_entry"}},
+        "decision_state": {"enum": ["exact_candidate", "ambiguous", "rejected", "inadequate", "comparison_only"]},
+        "candidate_count": {"type": ["integer", "null"]},
+        "supported_answer": {"type": ["string", "null"], "description": "the Passport specificity label (family or make) when decision_state is ambiguous, else null"},
+        "calibrated": {"type": "boolean", "description": "true when the request mode is the production mode (temperature and Passport calibration applied)"},
+        "crop_url": {"type": "string", "description": "/request-image/{request_id}/vehicle_{index}.jpg"}
+      }
+    },
+    "explain_member": {
+      "type": "object",
+      "properties": {
+        "arch": {"enum": ["efficientnet_b0", "convnext_base", "efficientnet_v2_s", "dinov2_vitb14"]},
+        "share": {"type": "number", "description": "weight of this member's map in the combined map (3 decimals); defined by share_definition"},
+        "contribution": {"type": "number", "description": "signed g . (e - c) of this member for the shown class (4 decimals)"}
       }
     }
   },
@@ -67,16 +101,19 @@
       "active_mode": {"enum": ["classical", "deep", "hybrid"]},
       "production_mode": {"type": ["string", "null"]},
       "error": {"type": ["object", "null"], "properties": {"code": {"type": "string"}, "message": {"type": "string"}}},
-      "input": {"type": "object", "properties": {"sha256": {"type": "string"}, "width": {"type": "integer"}, "height": {"type": "integer"}, "orientation_applied": {"type": "boolean"}, "resized_from": {"type": ["array", "null"]}, "crop_sha256": {"type": ["string", "null"]}}},
+      "input": {"type": "object", "properties": {"sha256": {"type": "string"}, "width": {"type": "integer"}, "height": {"type": "integer"}, "orientation_applied": {"type": "boolean"}, "resized_from": {"type": ["array", "null"]}, "crop_sha256": {"type": ["string", "null"]}, "format": {"type": "string"}}},
       "detection": {"$ref": "#/$defs/detection"},
       "prediction": {"type": "object", "properties": {"available": {"type": "boolean"}, "unavailable_reason": {"type": ["string", "null"]}, "score_type": {"type": "string"}, "calibrated": {"type": "boolean"}, "temperature": {"type": ["number", "null"]}, "top5": {"type": "array", "items": {"$ref": "#/$defs/class_entry"}}, "probabilities": {"type": ["array", "null"]}, "classifier_score": {"type": ["number", "null"]}}},
       "passport": {"$ref": "#/$defs/passport"},
       "challenge": {"type": "object", "properties": {"state": {"enum": ["not_requested", "running", "complete", "failed", "unavailable"]}}},
       "references": {"type": "object", "properties": {"state": {"enum": ["available", "unavailable"]}, "items": {"type": "array"}}},
-      "cnn_diagnostic": {"type": "object", "properties": {"state": {"enum": ["unavailable", "not_requested", "complete"]}}},
-      "processing": {"type": "object", "description": "request-scoped image URLs: crop, gray, edges, contours, plus named measurements"},
-      "provenance": {"type": "object", "description": "detector, encoder, head, feature/scaler/PCA, hierarchy, calibration, precision and config hashes"},
-      "timings": {"type": "object", "description": "milliseconds: queue, decode, detection, features, classifier, total"}
+      "cnn_diagnostic": {"type": "object", "properties": {"state": {"enum": ["unavailable", "not_requested", "complete", "see explain"]}, "reason": {"type": "string"}}, "description": "r3-int8: always unavailable. r4: 'see explain' when recognition is loaded (the heat map is served by POST /explain), else unavailable."},
+      "explain": {"type": "object", "description": "r4. Whether POST /explain can be used for this result.", "properties": {"state": {"enum": ["not_requested", "unavailable"]}, "reason": {"type": ["string", "null"], "description": "null when not_requested; else e.g. 'no target', 'the classical model has no learned branch', or the recognition reason"}}},
+      "vehicles": {"type": "array", "items": {"$ref": "#/$defs/vehicle"}, "maxItems": 6, "description": "r4. Present only when all_vehicles was requested in deep or hybrid mode with a detected target. Largest box first, at most 6 (readyz features.max_vehicles); the primary target is always included."},
+      "vehicles_state": {"enum": ["not_requested", "not_available_for_this_result"], "description": "r4. Present only when vehicles is absent: not_requested (all_vehicles off) or not_available_for_this_result (requested, but classical mode, no target or no recognition)."},
+      "processing": {"type": "object", "description": "request-scoped image URLs: crop, gray, edges, contours (and vehicle_<index>.jpg in r4 all-vehicles mode), plus named measurements"},
+      "provenance": {"type": "object", "description": "bundle_id, app_version, detector version, asset hashes (first 12 hex characters), calibration bundle, head_runtime per mode"},
+      "timings": {"type": "object", "description": "milliseconds: queue_ms, decode_ms, detection_ms, proposal_ms (classical), features_and_classifier_ms, all_vehicles_ms (r4, when requested), total_ms"}
     }
   },
   "ChallengeResponse": {
@@ -93,6 +130,52 @@
       "summary": {"type": "string"},
       "duration_ms": {"type": "number"},
       "label": {"const": "diagnostic stress input; clean calibration does not extend to these variants"}
+    }
+  },
+  "ExplainResponse": {
+    "type": "object",
+    "description": "r4 (app/main.py: _run_explain, src/passport/gradcam.py). The result is cached on the request record, so a repeated request returns the same answer. Error bodies carry request_id, state (failed or unavailable), reason (expired, not_ready, busy, internal_error or 'no learned model for this result') and message.",
+    "required": ["request_id", "state"],
+    "properties": {
+      "request_id": {"type": "string"},
+      "state": {"enum": ["complete", "failed", "unavailable"]},
+      "reason": {"type": "string"},
+      "message": {"type": "string"},
+      "method": {"const": "Grad-CAM"},
+      "mode": {"enum": ["deep", "hybrid"]},
+      "class": {"$ref": "#/$defs/class_entry", "description": "the class the map explains: the top-probability class of the result; score is null"},
+      "members": {"type": "array", "items": {"$ref": "#/$defs/explain_member"}, "description": "one entry per network, in ensemble order"},
+      "share_definition": {"type": "string", "description": "'share of positive evidence g.(e - c) for the shown class, per member network', or the equal-weights fallback when no member has positive evidence"},
+      "overlay_url": {"type": "string", "description": "/request-image/{request_id}/heat_overlay.jpg: crop with the heat map blended in"},
+      "heat_url": {"type": "string", "description": "/request-image/{request_id}/heat.png: RGBA heat layer, crop-sized, transparent where the map is weak"},
+      "duration_ms": {"type": "number"},
+      "note": {"type": "string"}
+    }
+  },
+  "ReadyResponse": {
+    "type": "object",
+    "description": "GET /readyz when ready (app/main.py: readyz). Fields marked r4 exist on branch semevia/v2 only.",
+    "properties": {
+      "ready": {"const": true},
+      "bundle_id": {"type": "string"},
+      "warmup_ms": {"type": "number"},
+      "detector": {"type": "string"},
+      "recognition": {"type": "boolean"},
+      "recognition_reason": {"type": ["string", "null"]},
+      "modes": {"type": "array", "items": {"enum": ["classical", "deep", "hybrid"]}},
+      "production_mode": {"type": ["string", "null"]},
+      "calibration_kind": {"enum": ["development", "final", null]},
+      "backbone": {"type": ["string", "null"]},
+      "references": {"type": "boolean"},
+      "references_reason": {"type": ["string", "null"]},
+      "encoder_runtime": {"enum": ["torch", "onnx_fp32", null]},
+      "encoder_precision": {"type": ["string", "null"]},
+      "head_runtime": {"type": ["object", "null"], "description": "mode -> sklearn | onnx_int8"},
+      "head_int8_sha256": {"type": ["string", "null"], "description": "first 12 hex characters"},
+      "model_fingerprint": {"type": ["string", "null"], "description": "first 12 hex characters of the calibration's model fingerprint"},
+      "members": {"type": ["array", "null"], "items": {"type": "string"}, "description": "r4. Network architectures in ensemble order: from the loaded PyTorch encoder, or from release_config.json members when the ONNX encoder is served; null without recognition."},
+      "features": {"type": "object", "description": "r4", "properties": {"explain": {"type": "boolean"}, "all_vehicles": {"type": "boolean"}, "max_vehicles": {"type": "integer"}}},
+      "app_version": {"type": "string", "description": "r4 (0.4.0-dev on branch semevia/v2)"}
     }
   }
 }

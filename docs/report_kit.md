@@ -48,6 +48,40 @@ FP32 as history ("Model iterations" in `eval_P5_T35.md`; earlier freezes in `art
 | 16 | AI-use declaration | See below | |
 | 17 | Conclusion and future work | What would you do with another week? | the GitHub issues #1-#5 on the repository |
 
+## v2 iteration (r4): where the facts are
+
+Branch `semevia/v2` only; not released or deployed during judging (the live site serves r3-int8). If you write
+about r4, the facts and numbers live in these files. r4 test results exist only after its single test run: take
+them from `eval_P5_T35.md` and the README "How well it works" table once regenerated, not from this page.
+
+| Topic | Files |
+|---|---|
+| Rules fixed before any r4 result (members, detector candidates, fusion candidates, open-set search, ONNX acceptance, release rule, test uses) | `NEXT.md`, "Iteration v2 (r4) decision record" |
+| Member training recipes and logs | `configs/train_v4_convnext_b.yaml`, `configs/train_v4_effv2s.yaml`, `configs/train_v4_dinov2.yaml`; `reports/training/convnext_b_r4_summary.json`, `effv2s_r4_summary.json`, `dinov2_b_r4_summary.json` and the matching `*_train_log.jsonl` |
+| Fine-tuned detector run (candidate B, not selected) | `reports/training/detector_yolo11n_cars_r4_summary.json`, `detector_yolo11n_cars_r4_results.csv`, `detector_yolo11n_cars_r4_dataset_info.json` |
+| Detector and fusion selection on tune, rule outcome | `reports/select_r4_tune.json` (`end_to_end_top1`, `tune_negatives_with_target_box`, `rule`) |
+| Heads and ablations on tune (annotation crops), member temperatures | `reports/heads_tune_ckpt_109253a42d72.json`, `configs/heads_r4.yaml` |
+| Standard tune and calibration runs of the chosen bundle | `reports/e2e_tune_ens_ckpt_109253a42d72_5ec21584b7.json`, `reports/e2e_calibration_ens_ckpt_109253a42d72_5ec21584b7.json`, `reports/negatives_tune_ens_ckpt_109253a42d72_5ec21584b7.json` |
+| Open-set search (probability and similarity thresholds) | `artifacts/production_freeze.json` (`reject`), `artifacts/calibration_final.json`; reference retrieval diagnostic `reports/references_tune_ckpt_109253a42d72.json` |
+| ONNX FP32 encoder acceptance | `reports/onnx_parity_r4_ckpt_109253a42d72.json` |
+| INT8 hybrid head | `reports/optimization_head_hybrid_ckpt_109253a42d72.json` |
+| Container latency rule | `reports/latency_r4_ens_ckpt_109253a42d72_5ec21584b7.json` |
+| Hosting plan, memory and image size | `docs/hosting_lock.md`, "v2 (r4): not deployed during judging" |
+| Q&A on r4 decisions (classical weight 0, detector A, no similarity threshold, latency) | `docs/viva_prep.md`, section 12 |
+| Grad-CAM, all-vehicles mode, redesigned UI | `src/passport/gradcam.py`, `app/main.py` (`/explain`, `MAX_VEHICLES`), `app/static/` |
+| Licences of the r4 weights | `LICENSE-MODELS.md` |
+| Who did what (AI-assisted items) | `docs/ownership.md`, "v2 iteration (r4) work items" |
+
+Parts of the generated `eval_P5_T35.md` that `scripts/report.py` extends for r4: the opening lines (per-member
+training table), "Model iterations" (r4 bullet and release rule), section 1 (standard-protocol row), section 3
+("Detector candidates (r4, tune only)"), section 4 (ONNX encoder acceptance, container latency) and section 6
+(two-signal reject rule). If r4 is not released, the generator writes a separate "Iteration r4 (not released ...)"
+section instead.
+New figures that `scripts/make_figures.py` can draw for r4: `reports/figures/select_r4_tune.png` (from
+`reports/select_r4_tune.json`), `reports/figures/open_set_tune.png` (from `artifacts/production_freeze.json`,
+`reject.table`) and `reports/figures/detector_r4_training.png` (from the detector run files). They are not in
+`reports/figures/` yet.
+
 ## Figures (generated from the reports by `scripts/make_figures.py`)
 
 | File | Shows |

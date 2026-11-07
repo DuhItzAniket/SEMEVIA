@@ -19,6 +19,11 @@ Rules for the demo:
   `ft_ckpt_98b1fb55cc6e_5d755416fd`) are superseded and appear under "Model iterations" in `eval_P5_T35.md`; r3
   FP32 also appears, labelled, in the ground-truth-crop table (not re-run for r3-int8) and the INT8-vs-FP32 comparison.
   Check 3 below confirms that `/readyz` and `eval_P5_T35.md` name the same bundle id.
+* **Iteration r4** (branch `semevia/v2`) exists only on the team laptop: not pushed, not merged and not deployed
+  while judging runs. Its test run is in progress, so there is no r4 result to quote. Do not present r4 as the live
+  model. Its new page features have their own walkthrough at the end of this file
+  ("[r4 walkthrough](#r4-walkthrough-branch-semeviav2-local-only)"), for use after judging or when the team
+  chooses to show the branch locally and says so.
 
 ## Before judging (10 minutes earlier)
 
@@ -27,7 +32,7 @@ Rules for the demo:
 | 1 | Laptop on mains power, lid open, sleep off, online (it shows the tabs and runs the local fallback) | Windows power settings |
 | 2 | Local fallback container running | Docker Desktop shows the `semevia-semevia-1` container (if not: `docker compose up -d`). There is no tunnel to keep alive; the public URL runs on Cloud Run |
 | 3 | Cloud Run service ready, right bundle | Open <https://semevia.web.app/readyz>: `"ready": true`, `"recognition": true`, `"calibration_kind": "final"`. The `bundle_id` must equal the bundle in the first lines of `eval_P5_T35.md` (`ft_ckpt_98b1fb55cc6e_f3734d4f40`). Also `"head_runtime"` shows `"hybrid": "onnx_int8"`, `"encoder_precision": "fp32"` and `"model_fingerprint": "2ef1643c29b6"` (`NEXT.md`, r3-int8 record) |
-| 4 | Local fallback works | Open <http://localhost:8000> on the laptop; the footer says "Online" |
+| 4 | Local fallback works, and you know which release it serves | Open <http://localhost:8000> on the laptop; the footer says "Online". Then open <http://localhost:8000/readyz> and read `bundle_id`: `ft_ckpt_98b1fb55cc6e_f3734d4f40` is r3-int8 (same as the live URL); `ens_ckpt_109253a42d72_461a1a1755` is r4. The r4 checks (`scripts/r4_stage_c.py`, `r4_stage_d.py`) rebuild the same `semevia:local` image from the `semevia/v2` checkout and leave that container running, so after them localhost serves r4, not the live release |
 | 5 | Tabs open in this order | (1) live URL, (2) `eval_P5_T35.md` on GitHub, (3) `docs/architecture.md` on GitHub, (4) <http://localhost:8000> |
 | 6 | Example row visible | Next to the upload box the page shows "No photo at hand? Try one" with four one-tap buttons (table below) |
 | 7 | Sample photos copied to one folder on the laptop and on the presenter's phone | Table below |
@@ -134,8 +139,12 @@ flowchart TD
     D -->|not ready| E[Play the demo video,<br/>then show eval_P5_T35.md on GitHub]
 ```
 
-* **Cloud Run URL down, laptop fine**: demo on <http://localhost:8000> on the laptop. It is the same image and
-  bundle, so the demo is unchanged. Say that the public URL is down and the demo runs on the local container. After
+* **Cloud Run URL down, laptop fine**: demo on <http://localhost:8000> on the laptop. Check its `/readyz`
+  `bundle_id` first (check 4). If it is the r3-int8 bundle, the demo is unchanged. If it is the r4 bundle, say so:
+  "the public URL is down; this is our local r4 build, whose test result is still being computed", and use the r4
+  walkthrough below. Do not rebuild the local container while the r4 run is going: `scripts/r4_stage_c.py` leaves
+  it running for the later r4 checks. In both cases say that the public
+  URL is down and the demo runs on the local container. After
   judging, check the `semevia` service in project `semevia` (region `asia-south1`) and rerun
   `scripts/check_release.py --url https://semevia.web.app`.
 * **Container stopped**: `docker compose up -d` in `C:\Users\Luikz\Downloads\SEMEVIA` (the image is already built;
@@ -149,3 +158,35 @@ flowchart TD
 
 Keep the local fallback container running until judging ends. Do not redeploy the Cloud Run service during
 judging. After judging, set `--min-instances 0` to stop the minimum-instance cost (see [hosting_lock.md](hosting_lock.md)).
+
+## r4 walkthrough (branch semevia/v2, local only)
+
+Use this only on a container built from branch `semevia/v2` (for example the one the r4 scripts leave on
+<http://localhost:8000>), and say that it is r4, not the live site. r4 has no test result yet: when a number is
+asked for, say that r4's test results will be in `eval_P5_T35.md` once the run finishes, and quote nothing else.
+None of the outcomes below has been recorded for r4 on the example photos; rehearse them and say what the screen
+shows. Panel numbers follow the r4 page.
+
+**Before.** Open <http://localhost:8000/readyz>. Expect `"ready": true`, `"bundle_id":
+"ens_ckpt_109253a42d72_461a1a1755"`, `"calibration_kind": "final"`, `"encoder_runtime": "onnx_fp32"`,
+`"head_runtime"` with `"hybrid": "onnx_int8"`, `"model_fingerprint": "41ce23d8a05d"`, `"members":
+["convnext_base", "efficientnet_v2_s", "dinov2_vitb14"]`, `"features": {"explain": true, "all_vehicles": true,
+"max_vehicles": 6}` and `"app_version": "0.4.0-dev"` (values from `artifacts/release_manifest.json`,
+`artifacts/calibration_final.json`, `artifacts/release_config.json` and `app/main.py`). Do one warm-up upload.
+
+| Step | Do (click) | Say |
+|---|---|---|
+| 1. Page | Point at the step "2 Identify" under the intake; press the theme button (top right) once and back | "The page reads the model from the server: three fine-tuned networks (ConvNeXt-Base, EfficientNetV2-S, DINOv2) plus classical features. Light and dark themes; animations switch off when the system asks for reduced motion." |
+| 2. Intake | Show the three ways in: drop a file, paste an image with Ctrl+V, or **Use camera** (the button appears only when the browser supports camera capture; the browser then asks for permission). Keep **Hybrid**. Turn on **Identify every car in the photo** (it is disabled for Classical). Tap the **Audi R8** example (labelled "supported · several cars") or use the judges' photo; press **Analyze photo** | "Same upload path as before; the switch asks the server to name every vehicle, not only the largest." |
+| 3. Verdict and detection | Read the verdict banner, then **01 · Detection** | "The banner is the Passport's decision in one line. The thick box is still the largest car, bus or truck with detector score at least 0.25." |
+| 4. Every car | Scroll to **All cars in this photo**; select a card, then another | "Each box is cropped and identified with the same model and calibration, largest first, at most six. Selecting a card highlights its box. Duplicate boxes from the detector (one car as both car and truck) are merged by overlap. The Passport, Challenge and heat map below describe the largest car only." |
+| 5. Passport | **03 · Identity Evidence Passport** | "Unchanged: every category the evidence cannot rule out. r4 also measures how close the photo's embedding is to the nearest training reference; on tune that check did not help, so the frozen rule does not use it, and refusals still come from the probability threshold." If the Passport says "the photo looks unlike every supported training car", read the similarity line aloud. |
+| 6. Heat map | **04 · Explainability**: press **Show the heat map**; move **Heat opacity**, then drag **Before / after wipe** | "Grad-CAM: where each network found evidence for the top answer, combined by each network's share of that evidence; the bars show the shares. It is a gradient picture of the networks only, not of the classical features, and not proof. The next panel is the causal test." |
+| 7. Challenge | **05 · Evidence Challenge**: **Run six-region challenge**, one region, **Restore original** | As in the main script: sensitivity to hiding a region, in logits, including the classical features. |
+| 8. Batch | Switch to the **Batch** tab, drop three or four photos, wait, select one finished row, then **Export CSV** | "Photos are analysed one at a time. A row opens the full report. The CSV has one line per photo with the answer, decision, scores, timings and bundle id." |
+| 9. History | Press the history button (top right) | "The last 20 results, kept only in this browser: a small thumbnail and the answer, never the full photo. Clear history removes them." |
+| 10. Compare | **07 · Model comparison**: **Run all three on this photo** | "In r4 the hybrid head's classical weight came out zero on tune, so hybrid and deep give the same answer; classical is separate." |
+
+If the heat map says the result has expired (15 minutes), analyse the photo again. In Classical mode the heat-map
+panel is not shown (the classical model has no learned branch; the response's `explain.reason` says so), and the
+every-car switch is disabled.
