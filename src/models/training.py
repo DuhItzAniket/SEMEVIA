@@ -90,9 +90,9 @@ def _rng_state():
 def _set_rng_state(s):
     random.setstate(s["python"])
     np.random.set_state(s["numpy"])
-    torch.set_rng_state(s["torch"])
+    torch.set_rng_state(s["torch"].cpu())          # RNG states must be CPU ByteTensors
     if s.get("cuda") is not None and torch.cuda.is_available():
-        torch.cuda.set_rng_state_all(s["cuda"])
+        torch.cuda.set_rng_state_all([t.cpu() for t in s["cuda"]])
 
 
 @torch.no_grad()
@@ -181,8 +181,10 @@ def run(cfg: dict, train_recs, tune_recs, data_root: Path, run_dir: Path, split_
              "pretrained_digest": pre_digest}
     ckpt_last = run_dir / "last.pt"
     opt = scaler = None
+    resume_ck = None
     if resume and ckpt_last.exists():
-        ck = torch.load(ckpt_last, map_location=device, weights_only=False)
+        # Load once, on the CPU: load_state_dict copies to the device, and RNG states stay CPU tensors.
+        ck = resume_ck = torch.load(ckpt_last, map_location="cpu", weights_only=False)
         if ck["split_hashes"] != split_hashes:
             raise SystemExit("resume refused: split manifests changed")
         model.load_state_dict(ck["model"])
@@ -199,13 +201,13 @@ def run(cfg: dict, train_recs, tune_recs, data_root: Path, run_dir: Path, split_
         is_ft = any(not t.startswith("classifier") for t in stage["trainable"])
         opt = _optimizer(model, stage, cfg)
         scaler = torch.amp.GradScaler(enabled=amp and amp_dtype == torch.float16)   # bf16 needs no loss scaling
-        if resume and ckpt_last.exists() and "optimizer" in (ck := torch.load(ckpt_last, map_location=device, weights_only=False)) \
-                and ck["state"]["stage_idx"] == state["stage_idx"] and ck.get("optimizer") is not None:
+        ck = resume_ck
+        if resume and ck is not None and ck["state"]["stage_idx"] == state["stage_idx"] and ck.get("optimizer") is not None:
             opt.load_state_dict(ck["optimizer"])
             if ck.get("scaler"):
                 scaler.load_state_dict(ck["scaler"])
             _set_rng_state(ck["rng"])
-        resume = False
+        resume, resume_ck, ck = False, None, None
         while state["epoch_in_stage"] < stage["epochs"]:
             if time.time() - t_start > cap:
                 log("time cap reached; stopping with saved checkpoints")
@@ -262,6 +264,16 @@ def run(cfg: dict, train_recs, tune_recs, data_root: Path, run_dir: Path, split_
             improved = metrics["top1"] > state["best_top1"]
             if improved:
                 state["best_top1"] = metrics["top1"]
+            # All bookkeeping happens before last.pt is written, so a resumed run sees the same best score and
+            # patience count as an uninterrupted one.
+            ft_improved = is_ft and metrics["top1"] > state["best_ft_top1"]
+            stop = False
+            if ft_improved:
+                state["best_ft_top1"] = metrics["top1"]
+                state["bad_epochs"] = 0
+            elif is_ft:
+                state["bad_epochs"] += 1
+                stop = state["bad_epochs"] >= cfg["early_stopping_patience"]
             ck = {"model": model.state_dict(), "optimizer": opt.state_dict(), "scaler": scaler.state_dict(),
                   "state": state, "config": cfg, "split_hashes": split_hashes, "rng": _rng_state()}
             torch.save(ck, run_dir / "last.tmp")
@@ -269,17 +281,13 @@ def run(cfg: dict, train_recs, tune_recs, data_root: Path, run_dir: Path, split_
             if improved:
                 torch.save(ck, run_dir / "best.pt")
                 np.save(run_dir / "tune_logits_best.npy", logits.numpy())
-            if is_ft:
-                if metrics["top1"] > state["best_ft_top1"]:
-                    state["best_ft_top1"] = metrics["top1"]
-                    state["bad_epochs"] = 0
-                    torch.save(ck, run_dir / "best_finetuned.pt")
-                    np.save(run_dir / "tune_logits_best_finetuned.npy", logits.numpy())
-                else:
-                    state["bad_epochs"] += 1
-                    if state["bad_epochs"] >= cfg["early_stopping_patience"]:
-                        log("early stopping in fine-tuning stage")
-                        break
+            if ft_improved:
+                torch.save(ck, run_dir / "best_finetuned.pt")
+                np.save(run_dir / "tune_logits_best_finetuned.npy", logits.numpy())
+            del ck
+            if stop:
+                log("early stopping in fine-tuning stage")
+                break
         state["stage_idx"] += 1
         state["epoch_in_stage"] = 0
         state["bad_epochs"] = 0
