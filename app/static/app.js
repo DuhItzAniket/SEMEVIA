@@ -15,6 +15,8 @@
   const CARDS = ['result', 'verdict', 'pred-card', 'passport-card', 'challenge-card', 'ref-card', 'proc-card', 'cmp-card',
     'record-card', 'vehicles-card', 'explain-card'];
   let generation = 0, current = null, currentFile = null, challenge = null, showAll = false, challengeBusy = false, explainBusy = false;
+  let shownFile = null;      // the photo behind the result on screen (Compare re-runs it); independent of the intake selection
+  let analysing = 0;         // generation id of the single analysis in flight (0 = none)
   let intake = 'single', READY = null;
 
   // ---------------------------------------------------------------- theme
@@ -46,7 +48,8 @@
     if (!d.recognition) $('modes').hidden = true;
     const members = (d.members || []).map(m => ARCH[m] || m);
     if (members.length > 1) {
-      $('step-identify').textContent = `An ensemble of three fine-tuned networks (${archList(members)}) plus classical shape, edge, colour and texture features scores 196 categories.`;
+      const n = ['', 'one', 'two', 'three', 'four', 'five', 'six'][members.length] || String(members.length);
+      $('step-identify').textContent = `An ensemble of ${n} fine-tuned networks (${archList(members)}) plus classical shape, edge, colour and texture features scores 196 categories.`;
     } else if (members.length === 1) {
       $('step-identify').textContent = `A fine-tuned ${members[0]} plus classical shape, edge, colour and texture features scores 196 categories.`;
     }
@@ -62,7 +65,8 @@
     $('all-vehicles').disabled = off;
     $('all-note').textContent = off ? 'not available for the classical model' : 'deep and hybrid only';
   };
-  document.querySelectorAll('input[name=mode]').forEach(r => r.addEventListener('change', () => { generation++; syncAllSwitch(); }));
+  // A model change applies to the next analysis; the result on screen (or in flight) keeps its own mode label.
+  document.querySelectorAll('input[name=mode]').forEach(r => r.addEventListener('change', syncAllSwitch));
 
   // ---------------------------------------------------------------- intake: single / batch, files, drop, paste
   const drop = $('drop'), dropName = $('drop-name'), dropHint = dropName.textContent;
@@ -141,7 +145,7 @@
   // The button's id "reset" shadows form.reset (named controls become form properties), so call the native method.
   reset.addEventListener('click', () => {
     generation++; HTMLFormElement.prototype.reset.call(form);
-    currentFile = null; batchFiles = []; current = null; challenge = null;
+    currentFile = null; shownFile = null; batchFiles = []; current = null; challenge = null;
     hideResults(); setStatus(status, ''); syncAllSwitch(); showSelection();
     window.scrollTo({ top: 0, behavior: reduced() ? 'auto' : 'smooth' });
   });
@@ -252,7 +256,11 @@
     no_shared_family: 'the remaining candidates differ in model', no_vehicle: 'no vehicle was detected',
     no_eligible_detection: 'no car, bus or truck was detected', no_prediction: 'no prediction was made',
     no_matching_calibration_bundle: 'this mode has no calibration', specificity_make: 'only the make is certain',
-    specificity_family: 'only the make and model are certain' };
+    specificity_family: 'only the make and model are certain',
+    far_from_training_references: 'the photo looks unlike every supported training car (nearest-reference similarity below the frozen limit)' };
+  const isNovel = (pp) => !!(pp && pp.reason_codes && pp.reason_codes.includes('far_from_training_references'));
+  const simText = (pp) => (pp && pp.nearest_reference_similarity != null && pp.similarity_threshold != null)
+    ? `nearest training reference similarity ${pp.nearest_reference_similarity.toFixed(3)}, limit ${pp.similarity_threshold.toFixed(3)}` : '';
 
   const renderPassport = (resp) => {
     const pp = resp.passport;
@@ -268,11 +276,13 @@
     let text = STATE_TEXT[pp.decision_state] || pp.decision_state;
     const spec = pp.specificity;
     if (pp.decision_state === 'exact_candidate' && pp.accepted_identity) text += `: ${pp.accepted_identity.name}. This can still be wrong.`;
+    if (pp.decision_state === 'rejected' && isNovel(pp)) text = 'Not verified: the photo looks unlike every supported training car';
     if (pp.decision_state === 'ambiguous' && spec) text += spec.level === 'family' ? `. Supported answer: ${spec.label} family.` : `. Supported answer: make ${spec.label}.`;
     $('pp-state').textContent = text;
     const reasons = [];
     if (spec && spec.unresolved && spec.unresolved.length) reasons.push(spec.unresolved.join('; '));
     if (pp.reason_codes && pp.reason_codes.length) reasons.push('Why: ' + pp.reason_codes.map(c => REASON[c] || c.replace(/_/g, ' ')).join('; '));
+    if (isNovel(pp) && simText(pp)) reasons.push(`Open-set check: ${simText(pp)}; a high class score alone is not enough`);
     $('pp-reason').textContent = reasons.join('. ');
     const cands = pp.candidates || [];
     $('cand-wrap').hidden = pp.decision_state === 'comparison_only';
@@ -316,6 +326,11 @@
     } else if (state === 'inadequate') {
       title = 'Several makes remain';
       sub = top ? `Best guess ${top.name} (${pct(top.score)}) is not supported by the candidate set.` : 'The candidate set spans more than one make.';
+    } else if (state === 'rejected' && isNovel(pp)) {
+      title = 'Unlike every supported car';
+      const st = simText(pp);
+      sub = (top ? `Best guess ${top.name} (${pct(top.score)}), but ` : '') +
+        `this photo looks unlike all training photos of the 196 supported models${st ? ` (${st})` : ''}, so the answer is not verified even though the score ${top && top.score >= 0.5 ? 'is high' : 'may look plausible'}. It is probably a model outside the 196 categories.`;
     } else if (state === 'rejected') {
       title = 'Could not verify a supported category';
       sub = top ? `Best guess ${top.name} scored ${pct(top.score)}, below the reject threshold. It may be a model outside the 196 categories.` : '';
@@ -382,7 +397,7 @@
     const grid = $('vehicles-grid'); grid.replaceChildren();
     veh.forEach((v, k) => {
       const b = el('button', null, 'veh' + (v.primary ? ' is-primary' : ''));
-      b.type = 'button'; b.setAttribute('role', 'listitem'); b.setAttribute('aria-pressed', 'false');
+      b.type = 'button'; b.setAttribute('aria-pressed', 'false');
       const img = el('img'); img.alt = `Vehicle ${k + 1} crop`; img.loading = 'lazy'; if (v.crop_url) img.src = v.crop_url;
       const body = el('div');
       const top = v.top3 && v.top3[0];
@@ -403,7 +418,8 @@
           if (window.innerWidth < 960) $('stage').scrollIntoView({ behavior: reduced() ? 'auto' : 'smooth', block: 'center' });
         }
       });
-      grid.appendChild(b);
+      const item = el('div', null, 'veh-item'); item.setAttribute('role', 'listitem'); item.appendChild(b);
+      grid.appendChild(item);
     });
   };
 
@@ -443,7 +459,9 @@
     $('result').hidden = false;
     $('record-card').hidden = false;
     $('stage').classList.remove('scanning');
-    if (resp.prediction && resp.prediction.available) { $('cmp-card').hidden = false; resetCompare(); loadTestTable(); }
+    const canCompare = !!(resp.prediction && resp.prediction.available);
+    $('cmp-card').hidden = !canCompare; resetCompare();
+    if (canCompare) loadTestTable();
     $('json').textContent = JSON.stringify(resp, null, 2);
     const det = resp.detection;
     const img = $('display');
@@ -475,9 +493,10 @@
     ];
     $('facts').replaceChildren(...facts.flatMap(([k, v]) => [el('dt', k), el('dd', v)]));
     renderVerdict(resp); renderPrediction(resp); renderPassport(resp); renderRefs(resp); renderProcessing(resp); renderVehicles(resp);
-    const chAvail = resp.challenge && resp.challenge.state === 'not_requested';
-    $('challenge-card').hidden = !chAvail;
+    const chState = resp.challenge && resp.challenge.state;
+    $('challenge-card').hidden = !(chState === 'not_requested' || chState === 'complete');
     $('ch-result').hidden = true; setStatus($('ch-status'), ''); $('run-challenge').disabled = false;
+    if (chState === 'complete' && resp.challenge.cells) renderChallenge(resp.challenge);
     const xp = resp.explain || {};
     $('explain-card').hidden = !(xp.state === 'not_requested' && resp.prediction.available);
     $('xp-result').hidden = true; setStatus($('xp-status'), ''); $('run-explain').disabled = false;
@@ -507,6 +526,7 @@
   // ---------------------------------------------------------------- single analysis
   const analyzeSingle = async (f) => {
     const my = ++generation;
+    analysing = my;
     currentFile = f;
     analyze.disabled = true;
     const all = $('all-vehicles').checked && !$('all-vehicles').disabled && !$('all-wrap').hidden;
@@ -521,6 +541,7 @@
       if (resp.error) { setStatus(status, resp.error.message, 'error'); hideResults(); return; }
       const secs = (performance.now() - t0) / 1000;
       setStatus(status, `Done in ${secs.toFixed(1)} s.` + (resp.status === 'uncertain' ? ' Result is uncertain; see the Passport.' : ''));
+      shownFile = f;
       render(resp);
       addHistory(f, resp, secs);
     } catch (e) {
@@ -528,7 +549,13 @@
       hideResults();
       setStatus(status, 'Network error: the server could not be reached. Check your connection and retry.', 'error');
     } finally {
-      if (my === generation) analyze.disabled = !currentFile;
+      if (analysing === my) {
+        analysing = 0;
+        if (my !== generation && $('verdict').classList.contains('loading')) {   // superseded with nothing rendered
+          hideResults(); setStatus(status, '');
+        }
+        showSelection();
+      }
     }
   };
 
@@ -600,15 +627,19 @@
 
   const runBatch = async () => {
     if (batchRunning || !batchFiles.length) return;
+    batchRunning = true; batchStop = false;
     const files = batchFiles; batchFiles = []; showSelection();
+    analyze.disabled = true; $('batch-stop').hidden = false;
+    setStatus($('batch-status'), 'Preparing thumbnails…', 'busy');
     const all = $('all-vehicles').checked && !$('all-vehicles').disabled && !$('all-wrap').hidden;
     const m = mode();
-    for (const f of files) batchItems.push({ id: ++batchSeq, file: f, thumb: await smallThumb(f, 160), state: 'queued', mode: m, all });
-    batchRunning = true; batchStop = false;
-    $('batch-stop').hidden = false; analyze.disabled = true;
+    const queue = [];
+    for (const f of files) {
+      const it = { id: ++batchSeq, file: f, thumb: await smallThumb(f, 160), state: 'queued', mode: m, all };
+      queue.push(it); batchItems.push(it);
+    }
     renderBatch();
     $('batch-card').scrollIntoView({ behavior: reduced() ? 'auto' : 'smooth', block: 'start' });
-    const queue = batchItems.filter(i => i.state === 'queued');
     let k = 0;
     for (const it of queue) {
       if (batchStop) break;
@@ -625,7 +656,7 @@
       } catch (e) { it.state = 'error'; it.error = 'Network error; the server could not be reached.'; }
       renderBatch();
     }
-    batchItems.filter(i => i.state === 'queued' || i.state === 'running').forEach(i => { i.state = 'error'; i.error = 'Stopped before analysis.'; });
+    queue.filter(i => i.state === 'queued' || i.state === 'running').forEach(i => { i.state = 'error'; i.error = 'Stopped before analysis.'; });
     batchRunning = false;
     $('batch-stop').hidden = true;
     renderBatch(); showSelection();
@@ -638,23 +669,32 @@
     batchItems = []; renderBatch(); setStatus($('batch-status'), '');
   });
 
-  const openBatchItem = (it) => {
+  const stillOnServer = async (resp) => {
+    const u = resp && resp.processing && resp.processing.images && resp.processing.images['display.jpg'];
+    if (!u) return false;
+    try { const r = await fetch(u, { cache: 'no-store' }); return r.ok; } catch (e) { return false; }
+  };
+  const openBatchItem = async (it) => {
     document.querySelectorAll('#batch-rows tr').forEach(r => r.classList.remove('open'));
     const row = Array.from($('batch-rows').children)[batchItems.indexOf(it)];
     if (row) row.classList.add('open');
-    if (it.resp && Date.now() - it.t < 14 * 60 * 1000) {
+    if (it.resp && Date.now() - it.t < 14 * 60 * 1000 && await stillOnServer(it.resp)) {
       generation++;
-      currentFile = it.file;
+      shownFile = it.file;
       render(it.resp);
       setStatus(status, `Showing ${it.file.name} from the batch.`);
       $('verdict').scrollIntoView({ behavior: reduced() ? 'auto' : 'smooth', block: 'start' });
     } else {
-      setStatus(status, `The stored result for ${it.file.name} expired on the server; analysing it again.`, 'busy');
+      setStatus(status, `The stored result for ${it.file.name} is no longer on the server; analysing it again.`, 'busy');
       analyzeSingle(it.file);
     }
   };
 
-  const csvCell = (v) => { const s = v == null ? '' : String(v); return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
+  const csvCell = (v) => {
+    let s = v == null ? '' : String(v);
+    if (typeof v === 'string' && /^[=+\-@\t\r]/.test(s)) s = "'" + s;   // neutralise formula injection (Excel, Sheets)
+    return /[",\r\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
+  };
   $('batch-export').addEventListener('click', () => {
     const head = ['file', 'mode', 'status', 'decision', 'top1', 'make', 'model', 'year', 'score', 'calibrated', 'candidate_count',
       'detector_score', 'vehicles_identified', 'server_ms', 'client_s', 'request_id', 'bundle_id', 'error'];
@@ -676,20 +716,21 @@
 
   // ---------------------------------------------------------------- history (this browser only)
   const HKEY = 'semevia.history.v1';
+  const loadHistory = () => { const x = store.get(HKEY, []); return Array.isArray(x) ? x.filter(e => e && typeof e === 'object') : []; };
   const addHistory = async (f, resp, secs, thumbData) => {
     const p = resp.prediction || {}, top = p.available && p.top5 && p.top5[0];
     const entry = { t: Date.now(), file: f.name, mode: resp.active_mode, state: itemState(resp), name: top ? top.name : null,
       score: top ? top.score : null, calibrated: !!p.calibrated, secs: Math.round(secs * 10) / 10,
       vehicles: resp.vehicles ? resp.vehicles.length : null, bundle: (resp.provenance || {}).bundle_id || null,
       thumb: thumbData || await smallThumb(f) };
-    const list = store.get(HKEY, []);
+    const list = loadHistory();
     list.unshift(entry);
     let kept = list.slice(0, 20);
     while (kept.length && !store.set(HKEY, kept)) kept = kept.slice(0, -1);   // quota: drop the oldest
     renderHistory();
   };
   const renderHistory = () => {
-    const list = store.get(HKEY, []);
+    const list = loadHistory();
     $('history-count').hidden = !list.length; $('history-count').textContent = String(list.length);
     $('history-empty').hidden = !!list.length;
     $('history-clear').disabled = !list.length;
@@ -715,27 +756,48 @@
   };
   $('history-btn').addEventListener('click', () => { renderHistory(); $('history-dialog').showModal(); });
   $('history-clear').addEventListener('click', () => { store.del(HKEY); renderHistory(); });
-  document.querySelectorAll('dialog [data-close]').forEach(b => b.addEventListener('click', () => b.closest('dialog').close()));
-  document.querySelectorAll('dialog').forEach(d => d.addEventListener('click', (e) => { if (e.target === d) d.close(); }));
+  // Every close path goes through closeDialog, so cleanup (stopping the camera) never depends on the 'close' event alone.
+  const onClose = new Map();
+  const closeDialog = (d) => { const f = onClose.get(d); if (f) f(); if (d.open) d.close(); };
+  document.querySelectorAll('dialog').forEach(d => {
+    d.addEventListener('cancel', () => { const f = onClose.get(d); if (f) f(); });   // Esc
+    d.addEventListener('close', () => { const f = onClose.get(d); if (f) f(); });
+  });
+  document.querySelectorAll('dialog [data-close]').forEach(b => b.addEventListener('click', () => closeDialog(b.closest('dialog'))));
+  document.querySelectorAll('dialog').forEach(d => d.addEventListener('click', (e) => {
+    if (e.target !== d) return;
+    const r = d.getBoundingClientRect();
+    if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) closeDialog(d);
+  }));
   renderHistory();
 
   // ---------------------------------------------------------------- camera
-  let camStream = null, camFacing = 'environment';
+  let camStream = null, camFacing = 'environment', camSeq = 0;
   const camSupported = !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia);
   $('camera-btn').hidden = !camSupported;
-  const stopCam = () => { if (camStream) { camStream.getTracks().forEach(t => t.stop()); camStream = null; } $('camera-video').srcObject = null; };
+  const stopCam = () => {
+    camSeq++;   // invalidates any getUserMedia still pending
+    if (camStream) { camStream.getTracks().forEach(t => t.stop()); camStream = null; }
+    $('camera-video').srcObject = null;
+  };
   const startCam = async () => {
     stopCam();
+    const my = camSeq;
     $('camera-capture').disabled = true;
     setStatus($('camera-status'), 'Starting the camera…', 'busy');
     try {
-      camStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: camFacing, width: { ideal: 1920 }, height: { ideal: 1440 } }, audio: false });
+      const s = await navigator.mediaDevices.getUserMedia({ video: { facingMode: camFacing, width: { ideal: 1920 }, height: { ideal: 1440 } }, audio: false });
+      if (my !== camSeq || !$('camera-dialog').open) { s.getTracks().forEach(t => t.stop()); return; }
+      camStream = s;
       const v = $('camera-video'); v.srcObject = camStream; await v.play();
+      if (my !== camSeq) return;
       setStatus($('camera-status'), 'Frame the whole vehicle, then capture.');
       $('camera-capture').disabled = false;
       const devs = await navigator.mediaDevices.enumerateDevices();
       $('camera-switch').hidden = devs.filter(d => d.kind === 'videoinput').length < 2;
     } catch (e) {
+      if (my !== camSeq) return;
+      if (camStream) { camStream.getTracks().forEach(t => t.stop()); camStream = null; }   // failed after the device opened
       const msg = e && e.name === 'NotAllowedError' ? 'Camera permission was denied. Allow it in the browser, or choose a photo instead.'
         : e && e.name === 'NotFoundError' ? 'No camera was found on this device.' : 'The camera could not be started. Choose a photo instead.';
       setStatus($('camera-status'), msg, 'error');
@@ -743,7 +805,7 @@
   };
   $('camera-btn').addEventListener('click', () => { $('camera-dialog').showModal(); startCam(); });
   $('camera-switch').addEventListener('click', () => { camFacing = camFacing === 'environment' ? 'user' : 'environment'; startCam(); });
-  $('camera-dialog').addEventListener('close', stopCam);
+  onClose.set($('camera-dialog'), stopCam);
   $('camera-capture').addEventListener('click', () => {
     const v = $('camera-video');
     if (!v.videoWidth) return;
@@ -752,7 +814,7 @@
     c.toBlob((blob) => {
       if (!blob) { setStatus($('camera-status'), 'Capture failed. Try again.', 'error'); return; }
       const f = new File([blob], `camera_${Date.now()}.jpg`, { type: 'image/jpeg' });
-      $('camera-dialog').close();
+      closeDialog($('camera-dialog'));
       if (intake === 'batch') { batchFiles = batchFiles.concat([f]); showSelection(); return; }
       currentFile = f; showSelection(); analyzeSingle(f);
     }, 'image/jpeg', 0.92);
@@ -782,7 +844,8 @@
     setStatus($('cmp-status'), '');
   };
   $('run-compare').addEventListener('click', async () => {
-    if (!currentFile) return;
+    const f = shownFile;
+    if (!f) { setStatus($('cmp-status'), 'The photo for this result is not available in this page any more. Analyse it again to compare.', 'error'); return; }
     const my = generation, btn = $('run-compare');
     btn.disabled = true;
     const rows = [];
@@ -790,7 +853,7 @@
       for (const m of ['classical', 'deep', 'hybrid']) {
         setStatus($('cmp-status'), `Running ${MODE_NAMES[m]}…`, 'busy');
         const t0 = performance.now();
-        const r = await postPredict(currentFile, m, false);
+        const r = await postPredict(f, m, false);
         if (my !== generation) return;
         const tr = el('tr', null, current && current.active_mode === m ? 'active' : '');
         const p = r.prediction || {}, cp = r.detection && r.detection.classical_proposal;

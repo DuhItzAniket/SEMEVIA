@@ -103,8 +103,11 @@ def fit_pooled(c: dict, bb: str, ensemble_file: str, Xtu, ytu, ktu, out: Path, p
     classical = json.loads((ROOT / "reports" / "classical_tune.json").read_text(encoding="utf-8"))
     cpipe = joblib.load(store_dir() / classical["artifact"]["path"].replace("\\", "/"))
     results, artifacts = {}, {}
-    for w in c["pool_classical_weights"]:
-        name = "deep_pool" if w == 0 else f"hybrid_pool_w{w}"
+    # Weight 0 yields two artifacts with the same head: deep_pool (learned-only mode) and hybrid_pool_w0 (the
+    # weight-0 member of the pre-registered hybrid grid {0, 0.05, 0.1, 0.2}).
+    jobs = [(n, w) for w in c["pool_classical_weights"] for n in
+            (["deep_pool", "hybrid_pool_w0"] if w == 0 else [f"hybrid_pool_w{w}"])]
+    for name, w in jobs:
         pipe = pooled_head(wb, temps, dims, cpipe if w > 0 else None, w)
         z = canonical_logits(pipe, Xtu)
         p = softmax(z)
@@ -165,7 +168,8 @@ def fit_learned(cfg: dict, idx: dict, ensemble_file: str | None = None) -> None:
         artifacts[name] = {"path": str(path.relative_to(store_dir())), "sha256": sha, "bytes": path.stat().st_size}
     pooled = None
     if ensemble_file:
-        pooled, pooled_art = fit_pooled(c, bb, ensemble_file, Xtu[:, :n_learned], ytu, ktu, out, pred_dir)
+        # full rows [joined embeddings | handcrafted]: the hybrid pooled heads read the classical columns too
+        pooled, pooled_art = fit_pooled(c, bb, ensemble_file, Xtu, ytu, ktu, out, pred_dir)
         results.update(pooled["heads"])
         artifacts.update(pooled_art)
     report = {
@@ -184,7 +188,8 @@ def fit_learned(cfg: dict, idx: dict, ensemble_file: str | None = None) -> None:
         "heads": results, "artifacts": artifacts,
     }
     (ROOT / "reports" / f"heads_tune_{bb}.json").write_text(json.dumps(report, indent=1) + "\n", encoding="utf-8", newline="\n")
-    print(json.dumps({k: (v["selected"]["C"], round(v["selected"]["tune_top1"], 4), round(v["selected"]["tune_top5"], 4))
+    print(json.dumps({k: (v["selected"].get("C", "pooled"), round(v["selected"]["tune_top1"], 4),
+                          round(v["selected"]["tune_top5"], 4))
                       for k, v in results.items()}, indent=1))
 
 

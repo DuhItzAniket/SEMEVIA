@@ -318,6 +318,8 @@ button.ex em.un { color: var(--ink-3); }
 
 /* vehicles */
 .vehicles-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 12px; margin-top: 12px; }
+.veh-item { display: block; min-width: 0; }
+.veh-item > .veh { width: 100%; height: 100%; }
 .veh { display: grid; grid-template-columns: 76px minmax(0, 1fr); gap: 12px; align-items: center; text-align: left; padding: 10px; border-radius: 12px;
   border: 1px solid var(--rule); background: var(--sheet-2); color: var(--ink); transition: border-color .15s, transform .15s, box-shadow .15s; }
 .veh:hover { transform: translateY(-1px); box-shadow: var(--shadow); }
