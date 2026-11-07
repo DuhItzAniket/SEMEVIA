@@ -63,6 +63,7 @@ def main() -> None:
     ap.add_argument("--confirm-frozen", action="store_true")
     ap.add_argument("--data-root", default=os.environ.get("SEMEVIA_DATA_ROOT"))
     ap.add_argument("--batch", type=int, default=16)
+    ap.add_argument("--threads", type=int, default=4, help="CPU threads for the encoder and heads (recorded in the report)")
     ap.add_argument("--subset", default=None, choices=[None, "stress_tune", "stress_test"])
     ap.add_argument("--condition", default="clean")
     args = ap.parse_args()
@@ -98,7 +99,7 @@ def main() -> None:
     from src.vision.features import extract_classical
     from src.vision.proposals import propose
 
-    torch.set_num_threads(4)
+    torch.set_num_threads(args.threads)
     idx = json.loads((ROOT / "artifacts/manifests/manifest_index.json").read_text(encoding="utf-8"))
     part = idx["partitions"][args.partition]
     recs = read_manifest(ROOT / "artifacts/manifests" / part["file"])
@@ -119,7 +120,7 @@ def main() -> None:
     from src.models.detector import detector_from_config
 
     det = detector_from_config(d, ROOT, manifest)
-    pred = Predictor.from_config(rc, ROOT, 4)
+    pred = Predictor.from_config(rc, ROOT, args.threads)
     hybrid_rt = pred.head_runtime.get("hybrid", "sklearn")
     from src.passport.references import load_for, max_similarity
 
@@ -203,7 +204,7 @@ def main() -> None:
     rows = [done.get(r.image_key) for r in recs]
     if any(r is None for r in rows) or len(done) != len(recs):
         raise SystemExit("incomplete population; rerun with --resume")
-    report = build_report(rows, recs, pop_name, part, bundle, cal, rt, jl.name)
+    report = build_report(rows, recs, pop_name, part, bundle, cal, rt, jl.name, args.threads)
     report["condition"] = {"name": args.condition, **cond}
     int8 = next((a["sha256"] for a in manifest["assets"] if a["name"] == "head_hybrid_int8.onnx"), None)
     report["runtime"] = {"encoder": pred.encoder_runtime, "encoder_precision": rc["precision"], "head_runtime": pred.head_runtime,
@@ -214,7 +215,7 @@ def main() -> None:
     print(json.dumps(report["summary"], indent=1))
 
 
-def build_report(rows, recs, partition, part, bundle, cal, rt, pred_file) -> dict:
+def build_report(rows, recs, partition, part, bundle, cal, rt, pred_file, threads: int = 4) -> dict:
     gts = [r.box for r in recs]
     y = [r.class_id for r in recs]
     hier = Hierarchy.load()
@@ -302,7 +303,7 @@ def build_report(rows, recs, partition, part, bundle, cal, rt, pred_file) -> dic
     feat = np.array([r["feat_ms_per_crop"] for r in rows if "feat_ms_per_crop" in r])
     out["latency_ms"] = {"detector_p50": float(np.percentile(lat, 50)), "detector_p95": float(np.percentile(lat, 95)),
                          "features_and_heads_per_crop_mean_batched": float(feat.mean()) if len(feat) else None,
-                         "hardware": hardware_label(4), "note": "offline batch timing, not user-visible latency"}
+                         "hardware": hardware_label(threads), "note": "offline batch timing, not user-visible latency"}
     out["summary"] = summary
     return out
 
