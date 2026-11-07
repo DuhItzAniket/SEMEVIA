@@ -31,8 +31,9 @@
   those files before training: bf16 autocast, AdamW, warmup + cosine, label smoothing 0.1, stochastic depth, and
   two new augmentations for issue #2 (random downscale p 0.2 to 0.2-0.6x; random erasing p 0.25, 2-25% area).
 * **Detector candidates:** (A) stock COCO YOLO11n (r3); (B) YOLO11n fine-tuned on the train-split Stanford boxes
-  (validation on tune); (C) COCO YOLO11n as the vehicle gate and primary-target selector, box replaced by the
-  fine-tuned detector's highest-scoring box with IoU >= 0.5 to it (else the COCO box). **Rule:** the candidate
+  (validation on tune); (C) COCO YOLO11n as the vehicle gate: every COCO vehicle candidate keeps its class and
+  score, its box is replaced by the fine-tuned detector's highest-scoring box with IoU >= 0.5 to it (else the COCO
+  box), then the usual target policy selects (`src/models/detector.py: refine_candidates`). **Rule:** the candidate
   with the highest tune end-to-end top-1 of the fusion-(i) hybrid head, among those whose number of tune-negative
   photos with a selected target box is not higher than (A)'s; ties go to the earlier letter. The fine-tuned
   detector uses the same target policy (largest box with score >= 0.25).

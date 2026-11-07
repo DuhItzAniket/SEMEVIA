@@ -172,8 +172,9 @@ def _load_models() -> None:
     status = asset_status(manifest)
     det_cfg = CFG["detector"]
     asset = next(a for a in manifest["assets"] if a["name"] == "yolo11n.pt")
-    det = VehicleDetector(ROOT / det_cfg["weights"], det_cfg["imgsz"], det_cfg["conf_floor"], det_cfg["nms_iou"],
-                          det_cfg["max_det"], det_cfg["vehicle_coco_classes"], asset["sha256"])
+    from src.models.detector import detector_from_config
+
+    det = detector_from_config(det_cfg, ROOT, manifest)
     t = time.perf_counter()
     det.detect(np.full((480, 640, 3), 127, np.uint8))  # real warmup inference before readiness
     _load_recognition(manifest, status)

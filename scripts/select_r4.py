@@ -44,15 +44,12 @@ def sha(p: Path) -> str:
     return hashlib.sha256(Path(p).read_bytes()).hexdigest()
 
 
-def refine(sel_a, cands_b):
-    """Candidate C: keep A's selection (gate and target choice), take B's highest-scoring box with IoU >= 0.5 to it."""
-    if sel_a is None:
-        return None
-    best = None
-    for d in cands_b:
-        if iou(d.box, sel_a.box) >= 0.5 and (best is None or d.score > best.score):
-            best = d
-    return best.box if best is not None else sel_a.box
+def candidates_c(cands_a, cands_b):
+    """Candidate C exactly as the runtime builds it (src.models.detector.refine_candidates): every COCO vehicle
+    candidate keeps its gate, class and score, its box is refined by B, then the same target policy selects."""
+    from src.models.detector import refine_candidates
+
+    return refine_candidates(cands_a, [(d.box, d.score) for d in cands_b])
 
 
 def family(name: str) -> str:
@@ -126,7 +123,8 @@ def main() -> None:
             cb, _, _ = det_b.detect(rgb)
             sa, _ = select_target(ca, thr)
             sb, _ = select_target(cb, thr)
-            boxes = {"A": sa.box if sa else None, "B": sb.box if sb else None, "C": refine(sa, cb)}
+            sc, _ = select_target(candidates_c(ca, cb), thr)
+            boxes = {"A": sa.box if sa else None, "B": sb.box if sb else None, "C": sc.box if sc else None}
             row = {"image_key": rec.image_key, "y": rec.class_id, "boxes": {}, "top5": {}}
             scored = {}
             for k in DETECTORS:
@@ -162,7 +160,8 @@ def main() -> None:
     for it in neg_items:
         img = decode_image((Path(args.neg_root) / it["rel_path"]).read_bytes(), up["max_bytes"], up["max_pixels"],
                            up["max_long_edge"], up["allowed_formats"])
-        sa, _ = select_target(det_a.detect(img.rgb)[0], thr)
+        ca = det_a.detect(img.rgb)[0]
+        sa, _ = select_target(ca, thr)
         sb, _ = select_target(det_b.detect(img.rgb)[0], thr)
         got = {"A": sa is not None, "B": sb is not None, "C": sa is not None}
         for k in DETECTORS:
@@ -187,7 +186,7 @@ def main() -> None:
            "ft_detector_sha256": sha(args.ft_detector), "coco_detector_sha256": sha(ROOT / d["weights"]),
            "heads_report": args.heads_report, "classical_head": classical_rep["artifact"], "encoder_device": args.device,
            "definitions": {"A": "stock COCO YOLO11n (r3)", "B": "fine-tuned single-class YOLO11n",
-                           "C": "A's selection, box replaced by B's highest-scoring box with IoU >= 0.5 to it",
+                           "C": "A's candidates with each box replaced by B's highest-scoring box with IoU >= 0.5 to it, then the target policy",
                            "metric": "end-to-end top-1 (box IoU >= 0.5 with the annotation AND class right; misses count)"},
            "end_to_end_top1": matrix, "tune_negatives_with_target_box": neg, "tune_negative_rows": neg_rows,
            "rule": {"eligible_detectors": eligible, "detector": det_choice, "best_hybrid": best_h, "best_deep": best_d,

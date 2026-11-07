@@ -56,6 +56,8 @@ def main() -> None:
     ap.add_argument("--deep-artifact", default="deep", help="r4: heads-report key served as the deep mode (deep | deep_pool)")
     ap.add_argument("--hybrid-artifact", default="hybrid",
                     help="r4: heads-report key served as the hybrid mode (hybrid | hybrid_pool_w<weight>)")
+    ap.add_argument("--ft-detector", default=None,
+                    help="r4: fine-tuned YOLO11n weights (scripts/train_detector.py best.pt) released as yolo11n_cars_r4.pt")
     ap.add_argument("--encoder-runtime", default=None, choices=[None, "torch", "onnx_fp32"],
                     help="r4: record this encoder runtime in the release config (default: configs/runtime.yaml)")
     ap.add_argument("--hybrid-head", required=True, choices=["sklearn", "onnx_int8"],
@@ -123,6 +125,15 @@ def main() -> None:
     bb_rel = bb_dst.relative_to(ROOT).as_posix()
     entries.append({"name": bb_dst.name, "path": bb_rel, "sha256": sha(bb_dst), "bytes": bb_dst.stat().st_size,
                     "optional": True, **bb_entry})
+
+    # --- optional fine-tuned detector (r4 candidates B and C); configs/runtime.yaml decides how it is used
+    if args.ft_detector:
+        det_dst = release / "yolo11n_cars_r4.pt"
+        shutil.copyfile(args.ft_detector, det_dst)
+        entries.append({"name": det_dst.name, "path": det_dst.relative_to(ROOT).as_posix(), "sha256": sha(det_dst),
+                        "bytes": det_dst.stat().st_size, "url": None, "optional": False,
+                        "source": "scripts/train_detector.py (YOLO11n fine-tuned on train-split Stanford Cars boxes; AGPL-3.0 "
+                                  "Ultralytics weights)", "source_sha256": sha(Path(args.ft_detector))})
 
     # --- heads
     learned = json.loads((ROOT / f"reports/heads_tune_{tag}.json").read_text(encoding="utf-8"))

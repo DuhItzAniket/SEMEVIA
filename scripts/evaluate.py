@@ -113,8 +113,9 @@ def main() -> None:
         raise SystemExit("stress conditions run only on a declared stress subset")
     d = rt["detector"]
     asset = next(a for a in manifest["assets"] if a["name"] == "yolo11n.pt")
-    det = VehicleDetector(ROOT / d["weights"], d["imgsz"], d["conf_floor"], d["nms_iou"], d["max_det"],
-                          d["vehicle_coco_classes"], asset["sha256"])
+    from src.models.detector import detector_from_config
+
+    det = detector_from_config(d, ROOT, manifest)
     pred = Predictor.from_config(rc, ROOT, 4)
     hybrid_rt = pred.head_runtime.get("hybrid", "sklearn")
     from src.passport.references import load_for, max_similarity

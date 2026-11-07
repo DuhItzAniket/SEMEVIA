@@ -63,8 +63,9 @@ def main() -> None:
 
     d = rt["detector"]
     det_asset = next(a for a in manifest["assets"] if a["name"] == "yolo11n.pt")
-    det = VehicleDetector(ROOT / d["weights"], d["imgsz"], d["conf_floor"], d["nms_iou"], d["max_det"],
-                          d["vehicle_coco_classes"], det_asset["sha256"])
+    from src.models.detector import detector_from_config
+
+    det = detector_from_config(d, ROOT, manifest)
     pred = Predictor.from_config(rc, ROOT, 2)
     pm, T, thr = cal["production_mode"], cal["temperature"], cal["reject"]["threshold"]
     from src.passport.references import load_for, max_similarity

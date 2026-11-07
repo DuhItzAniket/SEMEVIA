@@ -21,3 +21,15 @@ def test_no_candidate_above_threshold():
 def test_tie_on_area_prefers_higher_score():
     a, b = _d([0, 0, 10, 10], 0.5), _d([5, 5, 15, 15], 0.6)
     assert select_target([a, b], 0.25)[0] is b
+
+
+def test_refine_candidates_replaces_box_keeps_gate_and_score():
+    from src.models.detector import Detection, refine_candidates
+
+    cands = [Detection(box=[10, 10, 110, 60], score=0.9, coco_class="car", vehicle=True),
+             Detection(box=[300, 300, 320, 320], score=0.4, coco_class="truck", vehicle=True)]
+    ft = [([12, 11, 108, 62], 0.95), ([14, 12, 100, 58], 0.99), ([0, 0, 5, 5], 0.99)]
+    out = refine_candidates(cands, ft)
+    assert out[0].box == [14, 12, 100, 58] and out[0].score == 0.9 and out[0].coco_class == "car"
+    assert out[1].box == [300, 300, 320, 320]          # no fine-tuned box overlaps: COCO box kept
+    assert len(out) == len(cands)
