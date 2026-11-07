@@ -126,13 +126,21 @@ def main() -> None:
     head_rt = "onnx_int8" if int8_ok else "sklearn"
     run("promote_runtimes", base + ["--hybrid-head", head_rt, "--encoder-runtime", enc_rt])
     if int8_ok:
-        # A skipped test also exits 0, so the step must report exactly one passed test.
+        # A skipped test also exits 0, so the step must record exactly one passed test (read from the JUnit XML:
+        # pytest.ini's -q plus another -q hides the "1 passed" summary line).
+        import xml.etree.ElementTree as ET
+
         t0 = time.time()
-        r = subprocess.run([PY, "-m", "pytest", "-q", "-rs", "-p", "no:cacheprovider",
+        jx = Path("C:/semevia/tmp/int8_parity_junit.xml")
+        jx.unlink(missing_ok=True)
+        r = subprocess.run([PY, "-m", "pytest", "-p", "no:cacheprovider", f"--junitxml={jx}",
                             "tests/test_head_int8.py::test_int8_head_parity_on_real_tune_crops"],
                            cwd=ROOT, capture_output=True, text=True)
-        int8_ok = r.returncode == 0 and "1 passed" in r.stdout
-        RESULT["steps"].append({"step": "int8_parity_tune16", "exit": r.returncode, "passed": int8_ok,
+        ts = ET.parse(jx).getroot()
+        ts = ts if ts.tag == "testsuite" else ts.find("testsuite")
+        counts = {k: int(ts.get(k, 0)) for k in ("tests", "failures", "errors", "skipped")}
+        int8_ok = r.returncode == 0 and counts == {"tests": 1, "failures": 0, "errors": 0, "skipped": 0}
+        RESULT["steps"].append({"step": "int8_parity_tune16", "exit": r.returncode, "passed": int8_ok, "junit": counts,
                                 "seconds": round(time.time() - t0, 1), "tail": r.stdout[-400:]})
         save()
         print(f"=== int8_parity_tune16 passed={int8_ok}", flush=True)
