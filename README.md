@@ -103,7 +103,7 @@ show how far that answer can be trusted.
 | **The answer** | One model name with a confidence % | An Evidence Passport that says when the photo only supports the model family or the brand |
 | **Explaining it** | A heatmap over the image | A six-region challenge that measures how hiding each part changes the answer |
 | **Comparing methods** | One model | Classical, deep and hybrid compared on the same photos |
-| **Testing** | Test photos often reused while tuning | Model locked first, then tested once on photos kept aside |
+| **Testing** | Test photos often reused while tuning | Each version locked first, then tested once on photos kept aside; every result reported |
 | **Scoring** | Accuracy on ready-cut car images | A hit counts only if both the box and the name are right |
 | **Hard cases** | Clean photos only | Darker, blurred and partly hidden photos, plus non-car photos; known failures listed |
 | **Running it** | Works on the team's laptop | Always-on public site, one-command Docker setup, automatic tests |
@@ -122,8 +122,8 @@ show how far that answer can be trusted.
    larger images, was the best and is the one in the app. Combining both kinds of features gives the Hybrid mode.
 4. **Make the confidence honest.** We tuned the confidence on a separate set of photos, so the Passport only
    claims what the evidence supports.
-5. **Lock it, then test once.** We froze the final model, then tested it a single time on 8,041 photos it had
-   never seen.
+5. **Lock it, then test once.** Each version was frozen before it saw the 8,041 test photos and was tested on them
+   once. There were four versions, and all four results are reported, including the ones that were replaced.
 6. **Try to make it smaller and faster.** We converted the network to ONNX and tried 8-bit compression.
    Compressing the whole network lost too much accuracy, so it stays full precision. Only the small final
    classifier runs in 8-bit, with the same test accuracy.
@@ -140,7 +140,7 @@ Measured on the 8,041 unseen test photos (full details in [eval_P5_T35.md](eval_
 | Classical | 6.3% | 14.8% |
 
 - The car was found correctly in **99.1%** of the photos.
-- A result comes back in about **half a second** on the live site (508 ms typical).
+- A result comes back in about **1.1 seconds** on the live site (median of 20 fresh uploads, including the network; the server itself takes about 230 ms), from `reports/release_acceptance.json`.
 - The classical features on their own are weak at telling 196 similar models apart; the neural network makes
   the big difference.
 
