@@ -1,0 +1,13 @@
+{
+  "name": "SEMEVIA · Vehicle identity through evidence",
+  "short_name": "SEMEVIA",
+  "description": "Fine-grained car recognition with calibrated evidence: make, model and year among 196 categories.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#0e1013",
+  "theme_color": "#d9480f",
+  "icons": [
+    { "src": "/static/brand/favicon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }
+  ]
+}

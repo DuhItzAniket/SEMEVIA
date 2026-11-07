@@ -95,7 +95,7 @@ def _turbo(v: np.ndarray) -> np.ndarray:
 def overlay(crop: np.ndarray, cam: np.ndarray, floor: float = 0.15) -> tuple[np.ndarray, np.ndarray]:
     """(blended RGB uint8, RGBA heat layer uint8). Weak responses below `floor` stay transparent."""
     heat = _turbo(cam)
-    a = np.clip((cam - floor) / (1 - floor), 0, 1) * 0.6
+    a = np.clip((cam - floor) / (1 - floor), 0, 1) ** 0.8 * 0.7
     blend = (crop.astype(np.float32) * (1 - a[..., None]) + heat.astype(np.float32) * a[..., None]).astype(np.uint8)
-    rgba = np.concatenate([heat, (a / 0.6 * 200)[..., None].astype(np.uint8)], -1)
+    rgba = np.concatenate([heat, (a / 0.7 * 235)[..., None].astype(np.uint8)], -1)
     return blend, rgba
