@@ -54,7 +54,10 @@
   tune positives.
 * **ONNX encoders (issue #5):** each member is exported to ONNX FP32; the export is accepted only if, on the 815
   tune crops, the maximum absolute embedding difference vs PyTorch is <= 1e-3 and every argmax agrees. If accepted,
-  the app serves the ONNX encoders.
+  the app serves the ONNX encoders (`encoder_runtime: onnx_fp32`), otherwise PyTorch.
+* **Hybrid head runtime:** row-wise ONNX INT8 as in r3-int8 if the r3-int8 checks (1) to (3) pass for the r4
+  hybrid head (`scripts/optimize_head.py` policy, byte-identical rebuild, parity on `tune[0:16]`); otherwise
+  sklearn FP32. Either way the freeze, calibration and test run use the runtime that ships.
 * **Release rule (fixed now, not loosened later):** r4 replaces r3-int8 only if (1) its tune end-to-end
   production top-1 is >= 772/815 (r3: 759/815, so at least +1.5 pt; tune also chose the epochs, detector and
   fusion, so this number is optimistic and is reported as such), (2) every pipeline check passes (tests, release
