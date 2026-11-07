@@ -55,6 +55,8 @@ def main() -> None:
     ap.add_argument("--ensemble", required=True)
     ap.add_argument("--ft-detector", required=True)
     ap.add_argument("--threads", type=int, default=12)
+    ap.add_argument("--reuse-onnx-acceptance", action="store_true",
+                    help="reuse reports/onnx_parity_r4_<tag>.json when it matches the ONNX file on disk (no re-export)")
     args = ap.parse_args()
     ens = Path(args.ensemble)
     tag = "ckpt_" + hashlib.sha256(ens.read_bytes()).hexdigest()[:12]
@@ -92,9 +94,20 @@ def main() -> None:
 
     # 5. ONNX encoder (issue #5)
     backbone = rel / f"backbone_{tag}.pth"
-    onnx_ok = run("onnx_export", ["-m", "src.models.export_onnx", "--backbone", str(backbone),
+    par = ROOT / "reports" / f"onnx_parity_r4_{tag}.json"
+    onnx_file = rel / "encoder_fp32.onnx"
+    reuse = (args.reuse_onnx_acceptance and par.exists() and onnx_file.exists() and json.loads(par.read_text(encoding="utf-8"))
+             .get("onnx_sha256") == hashlib.sha256(onnx_file.read_bytes()).hexdigest())
+    if reuse:
+        onnx_ok = bool(json.loads(par.read_text(encoding="utf-8"))["passed"])
+        RESULT["steps"].append({"step": "onnx_acceptance_reused", "report": par.name, "passed": onnx_ok})
+        save()
+    elif args.reuse_onnx_acceptance:
+        raise SystemExit("--reuse-onnx-acceptance: no parity report matching the current ONNX file")
+    if not reuse:
+      onnx_ok = run("onnx_export", ["-m", "src.models.export_onnx", "--backbone", str(backbone),
                                   "--out", str(rel / "encoder_fp32.onnx")], check=False) == 0
-    if onnx_ok:
+      if onnx_ok:
         onnx_ok = run("onnx_parity_815", ["scripts/onnx_parity_r4.py", "--backbone", str(backbone),
                                           "--onnx", str(rel / "encoder_fp32.onnx"),
                                           "--heads-report", f"reports/heads_tune_{tag}.json",
