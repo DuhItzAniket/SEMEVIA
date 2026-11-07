@@ -36,7 +36,9 @@ COPY reports ./reports
 # to prove the Linux build is byte-identical to the pinned sha256.
 RUN python -m src.release fetch && python -m src.release verify && python -m src.release check-derived
 
-RUN useradd --create-home --uid 1000 semevia && chown -R semevia /srv
+# The app never writes under /srv at runtime, so the files stay root-owned and world-readable. (A recursive chown
+# here copied every file into a new layer, storing the ~1.6 GB r4 model files twice.)
+RUN useradd --create-home --uid 1000 semevia
 USER semevia
 
 EXPOSE 8000
