@@ -65,7 +65,9 @@
   photo. If any part fails, r3-int8 stays the release, r4 is **not** run on the test split, and its tune result
   is reported as a negative result.
 * **Test-split use:** if the rule passes, one end-to-end test run of the frozen r4 bundle (5th end-to-end use: r1,
-  r2, r3, r3-int8, r4), the 7 stress conditions and the 40-photo held-out negatives, all disclosed in
+  r2, r3, r3-int8, r4), the 7 stress conditions, the 40-photo held-out negatives and the ground-truth-crop oracle
+  study (standard protocol, comparable with other teams' numbers; no decision depends on it; added to this record
+  on 2026-11-08 before any r4 test number existed), all disclosed in
   `eval_P5_T35.md` next to the earlier iterations. Decision: team Hypermetropia (user: "make a secondary branch
   where we will complete the project and all the issues ... take your sweet time to make this project state of the
   art"), 2026-11-07.
