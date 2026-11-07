@@ -114,7 +114,8 @@ def main() -> None:
                             "ece_raw": ece(P1.max(1), P1.argmax(1) == Y)["ece"], "ece_T": ece(PT.max(1), PT.argmax(1) == Y)["ece"],
                             "note": "in-sample on the tune split"},
         "reject": {"rule_name": "max calibrated probability < threshold", **rej,
-                   "known_retention_target": ccfg["known_retention_target"]},
+                   **({"correct_retention_target": 0.95} if args.open_set
+                      else {"known_retention_target": ccfg["known_retention_target"]})},
         "tune_predictions": {"file": jl.name, "sha256": sha256_file(jl), "count": len(rows)},
         "label_order": "class_id 0..195 (original_class_id - 1)",
         "metadata_sha256": sha256_file(ROOT / "artifacts/class_metadata.json"),
