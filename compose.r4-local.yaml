@@ -1,0 +1,6 @@
+# Local r4 container check: the r4 release files have no public URLs yet, so the release folder is mounted
+# read-only instead of fetched. Usage: docker compose -f compose.yaml -f compose.r4-local.yaml up -d --build
+services:
+  semevia:
+    volumes:
+      - ./artifacts/store/release:/srv/artifacts/store/release:ro

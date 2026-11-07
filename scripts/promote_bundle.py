@@ -149,7 +149,7 @@ def main() -> None:
         det_dst = release / "yolo11n_cars_r4.pt"
         pending_copies.append((Path(args.ft_detector), det_dst))      # copied only after every check has passed
         entries.append({"name": det_dst.name, "path": det_dst.relative_to(ROOT).as_posix(), "sha256": sha(Path(args.ft_detector)),
-                        "bytes": Path(args.ft_detector).stat().st_size, "url": None, "optional": False,
+                        "bytes": Path(args.ft_detector).stat().st_size, "url": None, "optional": True,
                         "source": "scripts/train_detector.py (YOLO11n fine-tuned on train-split Stanford Cars boxes; AGPL-3.0 "
                                   "Ultralytics weights)", "source_sha256": sha(Path(args.ft_detector))})
 
