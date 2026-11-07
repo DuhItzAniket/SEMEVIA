@@ -578,6 +578,8 @@
 
   // ---------------------------------------------------------------- batch
   let batchItems = [], batchRunning = false, batchStop = false, batchSeq = 0;
+  let batchEpoch = 0;   // bumped by Clear: a run from an older epoch stops and never writes to the table again
+  let openSeq = 0;      // latest batch-row click; an older click's server probe must not render over it
   const STATE_SHORT = { exact_candidate: 'Identified', ambiguous: 'Narrowed down', inadequate: 'Not enough evidence', rejected: 'Not verified',
     detection_failed: 'No vehicle', comparison_only: 'Comparison mode', unavailable: 'Detection only' };
   const itemState = (resp) => resp.status === 'no_vehicle' ? 'detection_failed' : ((resp.passport || {}).decision_state || 'unavailable');
@@ -628,6 +630,9 @@
   const runBatch = async () => {
     if (batchRunning || !batchFiles.length) return;
     batchRunning = true; batchStop = false;
+    const ep = batchEpoch;
+    const cleared = () => ep !== batchEpoch;
+    const finishCleared = () => { batchRunning = false; $('batch-stop').hidden = true; showSelection(); };
     const files = batchFiles; batchFiles = []; showSelection();
     analyze.disabled = true; $('batch-stop').hidden = false;
     setStatus($('batch-status'), 'Preparing thumbnails…', 'busy');
@@ -635,14 +640,16 @@
     const m = mode();
     const queue = [];
     for (const f of files) {
-      const it = { id: ++batchSeq, file: f, thumb: await smallThumb(f, 160), state: 'queued', mode: m, all };
+      const thumb = await smallThumb(f, 160);
+      if (cleared()) { finishCleared(); return; }
+      const it = { id: ++batchSeq, file: f, thumb, state: 'queued', mode: m, all };
       queue.push(it); batchItems.push(it);
     }
     renderBatch();
     $('batch-card').scrollIntoView({ behavior: reduced() ? 'auto' : 'smooth', block: 'start' });
     let k = 0;
     for (const it of queue) {
-      if (batchStop) break;
+      if (batchStop || cleared()) break;
       k++;
       it.state = 'running'; renderBatch();
       setStatus($('batch-status'), `Analysing ${k} of ${queue.length}: ${it.file.name}`, 'busy');
@@ -654,8 +661,10 @@
         if (resp.error) { it.state = 'error'; it.error = resp.error.message; }
         else { it.state = 'done'; it.resp = resp; it.t = Date.now(); addHistory(it.file, resp, it.secs, it.thumb); }
       } catch (e) { it.state = 'error'; it.error = 'Network error; the server could not be reached.'; }
+      if (cleared()) break;
       renderBatch();
     }
+    if (cleared()) { finishCleared(); return; }
     queue.filter(i => i.state === 'queued' || i.state === 'running').forEach(i => { i.state = 'error'; i.error = 'Stopped before analysis.'; });
     batchRunning = false;
     $('batch-stop').hidden = true;
@@ -665,6 +674,7 @@
   };
   $('batch-stop').addEventListener('click', () => { batchStop = true; setStatus($('batch-status'), 'Stopping after the current photo…', 'busy'); });
   $('batch-clear').addEventListener('click', () => {
+    batchEpoch++; openSeq++;
     if (batchRunning) batchStop = true;
     batchItems = []; renderBatch(); setStatus($('batch-status'), '');
   });
@@ -675,10 +685,13 @@
     try { const r = await fetch(u, { cache: 'no-store' }); return r.ok; } catch (e) { return false; }
   };
   const openBatchItem = async (it) => {
+    const my = ++openSeq, gen = generation;
     document.querySelectorAll('#batch-rows tr').forEach(r => r.classList.remove('open'));
     const row = Array.from($('batch-rows').children)[batchItems.indexOf(it)];
     if (row) row.classList.add('open');
-    if (it.resp && Date.now() - it.t < 14 * 60 * 1000 && await stillOnServer(it.resp)) {
+    const fresh = !!it.resp && Date.now() - it.t < 14 * 60 * 1000 && await stillOnServer(it.resp);
+    if (my !== openSeq || gen !== generation) return;   // a newer click, analysis or reset happened meanwhile
+    if (fresh) {
       generation++;
       shownFile = it.file;
       render(it.resp);
