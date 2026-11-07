@@ -17,6 +17,49 @@
 * **Next (team):** review `reports/viewpoint_labels.csv` (issue #4), write the report PDF yourselves (AI-content
   limit 30%; kit in `docs/report_kit.md`), record the demo video, fill the submission form with the Cloud Run URL.
 
+## Iteration v2 (r4) decision record (written 2026-11-07 while the members train; no r4 result of any kind exists)
+* **Where:** branch `semevia/v2`, kept on the team laptop (not pushed) while judging runs, and **not merged** into
+  `semevia/implementation` until the hackathon evaluation is over. The live service (r3-int8 on Cloud Run,
+  https://semevia.web.app) is not touched by this iteration.
+* **Why:** the PS5 comparison (`SEMEVIA_demo/PS5_comparison.md`) shows the top entries at 94-96% end-to-end with
+  ConvNeXt-class backbones, fine-tuned detectors, ensembles and richer UIs. r4 targets those gaps and closes the
+  open issues #1 (open-set), #2 (robustness), #5 (ONNX encoder) and the README inconsistencies; #4 (viewpoint
+  labels) still needs a human review by the team.
+* **Members (three architecture families, trained separately on the same train split, best epoch by tune top-1
+  on annotation crops, as r1-r3):** ConvNeXt-Base @384 (`configs/train_v4_convnext_b.yaml`), EfficientNetV2-S @384
+  (`configs/train_v4_effv2s.yaml`), DINOv2 ViT-B/14 @336 (`configs/train_v4_dinov2.yaml`). Recipes are fixed in
+  those files before training: bf16 autocast, AdamW, warmup + cosine, label smoothing 0.1, stochastic depth, and
+  two new augmentations for issue #2 (random downscale p 0.2 to 0.2-0.6x; random erasing p 0.25, 2-25% area).
+* **Detector candidates:** (A) stock COCO YOLO11n (r3); (B) YOLO11n fine-tuned on the train-split Stanford boxes
+  (validation on tune); (C) COCO YOLO11n as the vehicle gate and primary-target selector, box replaced by the
+  fine-tuned detector's best box with IoU >= 0.5 to it. **Rule:** the candidate with the highest tune end-to-end
+  top-1 whose tune-negative false-accept count is not higher than (A)'s; ties go to the earlier letter.
+* **Fusion candidates, each with a classical-feature (hybrid) and a learned-only (deep) variant:** (i) one logistic
+  head on the concatenated member embeddings (+ PCA-64 handcrafted features for hybrid), fitted on train as in r3;
+  (ii) the average of the three members' own classifier logits, each divided by its tune-fitted temperature
+  (log-linear pooling; it is one linear layer over the joined embeddings, so it fits the existing head, INT8 and
+  Passport code), and the hybrid variant adds the classical head's logits with a weight chosen on tune from
+  {0, 0.05, 0.1, 0.2}. **Rule:** the highest tune end-to-end top-1;
+  hybrid is the production mode unless deep beats it by >= 0.5 pt on tune; ties go to (i).
+* **Open-set (issue #1):** a second reject signal, the cosine distance from the query embedding to its nearest
+  train references. Both thresholds (max probability and distance) are chosen on tune positives and the tune
+  negative suite only: the pair that rejects the most tune negatives while keeping >= 95% of correctly classified
+  tune positives.
+* **ONNX encoders (issue #5):** each member is exported to ONNX FP32; the export is accepted only if, on the 815
+  tune crops, the maximum absolute embedding difference vs PyTorch is <= 1e-3 and every argmax agrees. If accepted,
+  the app serves the ONNX encoders.
+* **Release rule (fixed now, not loosened later):** r4 replaces r3-int8 only if (1) its tune end-to-end
+  production top-1 is >= 772/815 (r3: 759/815, so at least +1.5 pt; tune also chose the epochs, detector and
+  fusion, so this number is optimistic and is reported as such), (2) every pipeline check passes (tests, release
+  verify, container check), and (3) the container on this laptop with 2 CPU threads has a server p50 <= 2.0 s per
+  photo. If any part fails, r3-int8 stays the release, r4 is **not** run on the test split, and its tune result
+  is reported as a negative result.
+* **Test-split use:** if the rule passes, one end-to-end test run of the frozen r4 bundle (5th end-to-end use: r1,
+  r2, r3, r3-int8, r4), the 7 stress conditions and the 40-photo held-out negatives, all disclosed in
+  `eval_P5_T35.md` next to the earlier iterations. Decision: team Hypermetropia (user: "make a secondary branch
+  where we will complete the project and all the issues ... take your sweet time to make this project state of the
+  art"), 2026-11-07.
+
 ## Iteration r3-int8 decision record (committed before any per-image, end-to-end, calibration or test INT8 number exists)
 * **What changes:** r3-int8 is r3 (`ft_ckpt_98b1fb55cc6e_5d755416fd`) with one change: the final linear layer of the
   hybrid head (the logistic-regression coefficients in `head_hybrid.joblib`, sha256 `696ccd3b...`) is served as an

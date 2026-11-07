@@ -53,20 +53,25 @@ class Predictor:
         self.backbone_spec = str(backbone)
         self.encoder_runtime = encoder_runtime
         self.input_size = 224
-        self.model = None
+        self.model = None          # the Encoder (one backbone or the r4 ensemble) when the torch runtime is used
         self.session = None
+        self.sizes = [224]
         if any(m in self.heads for m in ("deep", "hybrid")):
-            from src.models.backbone import backbone_input_size
+            from src.models.backbone import encoder_sizes
 
-            self.input_size = backbone_input_size(backbone)
+            self.sizes = encoder_sizes(backbone)
+            self.input_size = max(self.sizes)
             if encoder_runtime == "onnx_fp32":
                 import onnxruntime as ort
 
                 so = ort.SessionOptions()
                 so.intra_op_num_threads = torch_threads
                 self.session = ort.InferenceSession(str(onnx_encoder), so, providers=["CPUExecutionProvider"])
+                self.onnx_inputs = [i.name for i in self.session.get_inputs()]
             else:
-                self.model = _load_backbone(backbone)
+                from src.models.backbone import load_encoder
+
+                self.model = load_encoder(backbone)
 
     @classmethod
     def from_config(cls, rc: dict, root: Path, torch_threads: int, encoder_runtime: str | None = None) -> "Predictor":
@@ -96,16 +101,27 @@ class Predictor:
     def modes(self) -> list[str]:
         return [m for m in MODES if m in self.heads]
 
+    @property
+    def preprocess_version(self) -> str:
+        from src.models.backbone import preprocess_version
+
+        return "+".join(preprocess_version(s) for s in self.sizes)
+
     def learned(self, crops: list[CropInput]) -> np.ndarray:
         import torch
 
-        from src.models.backbone import crop_to_tensor, embed_and_logits
+        from src.models.backbone import crop_to_tensor
 
-        x = torch.stack([crop_to_tensor(c.crop, self.input_size) for c in crops])
         if self.session is not None:
-            return self.session.run(None, {"input": x.numpy()})[0].astype(np.float64)
-        f, _ = embed_and_logits(self.model, x)
-        return f.numpy().astype(np.float64)
+            # One ONNX input per member, named input (single backbone) or input0..inputN (ensemble), member order.
+            by_size: dict[int, np.ndarray] = {}
+            feed = {}
+            for name, s in zip(self.onnx_inputs, self.sizes):
+                if s not in by_size:
+                    by_size[s] = torch.stack([crop_to_tensor(c.crop, s) for c in crops]).numpy()
+                feed[name] = by_size[s]
+            return self.session.run(None, feed)[0].astype(np.float64)
+        return self.model.embed([c.crop for c in crops])
 
     def classical(self, crops: list[CropInput], want_views: bool = False):
         res = [extract_classical(c.crop, c.box, c.image_size, want_views=want_views) for c in crops]
@@ -134,18 +150,10 @@ class Predictor:
 
 
 def _load_backbone(spec):
-    import torch
+    """The network of a single-backbone file (r1-r3 tooling such as scripts/optimize.py); not for ensembles."""
+    from src.models.backbone import load_encoder
 
-    from src.models.backbone import build_model
-
-    spec = str(spec)
-    m = build_model(196, pretrained=False)
-    sd = torch.load(spec, map_location="cpu", weights_only=False)
-    if isinstance(sd, dict) and "model" in sd:
-        sd = sd["model"]
-        m.load_state_dict(sd)
-    else:  # torchvision ImageNet state dict: load features only; our 196-class classifier is unused here
-        missing, unexpected = m.load_state_dict({k: v for k, v in sd.items() if not k.startswith("classifier")}, strict=False)
-        if any(not k.startswith("classifier") for k in missing) or unexpected:
-            raise RuntimeError("backbone weights do not match EfficientNet-B0 features")
-    return m.eval()
+    enc = load_encoder(spec)
+    if enc.is_ensemble:
+        raise ValueError("an ensemble file has several networks; use load_encoder")
+    return enc.members[0][0]

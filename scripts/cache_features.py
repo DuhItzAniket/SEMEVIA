@@ -43,38 +43,57 @@ def _classical_job(args):
     return extract_classical(crop, cbox, (rgb.shape[1], rgb.shape[0])).vector
 
 
-def _learned_cache(recs, data_root: Path, margin: float, backbone: str, batch: int = 32) -> np.ndarray:
-    """1280-d pooled EfficientNet-B0 embeddings of deterministic annotation crops."""
+def _learned_cache(recs, data_root: Path, margin: float, backbone: str, batch: int = 32,
+                   device: str = "cpu") -> np.ndarray:
+    """Pooled embeddings of deterministic annotation crops: 1280-d for EfficientNet-B0, the members' embeddings
+    joined in file order for an ensemble file. Runs in FP32 (no autocast) on CPU, or on CUDA when asked."""
     from concurrent.futures import ThreadPoolExecutor
 
     import torch
 
     from src.data.crops import annotation_crop, load_rgb
-    from src.models.backbone import crop_to_tensor, embed_and_logits
-
-    from src.models.backbone import backbone_input_size
-    from src.models.cache_io import register_backbone_size
+    from src.models.backbone import load_encoder
 
     torch.set_num_threads(4)
-    model = load_backbone(backbone)
-    size = backbone_input_size(backbone)
-    register_backbone_size(backbone_tag(backbone), size)
-    print(f"  encoder input size {size}", flush=True)
+    enc = load_encoder(backbone).to(device)
+    print(f"  encoder input sizes {enc.sizes} on {device}", flush=True)
 
     def prep(r):
         rgb = load_rgb(data_root / r.rel_path)
         crop, _ = annotation_crop(rgb, r.box, margin)
-        return crop_to_tensor(crop, size)
+        return enc.inputs([crop])
 
     out = []
     with ThreadPoolExecutor(4) as pool:
         for s in range(0, len(recs), batch):
-            x = torch.stack(list(pool.map(prep, recs[s:s + batch])))
-            f, _ = embed_and_logits(model, x)
-            out.append(f.numpy().astype(np.float32))
+            per = list(pool.map(prep, recs[s:s + batch]))
+            xs = [torch.cat([p[i] for p in per]) for i in range(len(enc.sizes))]
+            out.append(enc.embed_inputs(xs).numpy().astype(np.float32))
             if (s // batch) % 20 == 0:
-                print(f"  {s + len(x)}/{len(recs)}", flush=True)
+                print(f"  {s + len(per)}/{len(recs)}", flush=True)
     return np.concatenate(out)
+
+
+def _register(backbone: str) -> None:
+    """Record the tag's input size (and, for v2 encoders, feature name and preprocessing) for cache metadata."""
+    from src.models.backbone import EMBED_DIMS, backbone_input_size, encoder_sizes, preprocess_version
+    from src.models.cache_io import register_backbone_size
+
+    if backbone == "imagenet_frozen":
+        register_backbone_size("imagenet_frozen", 224)
+        return
+    import torch
+
+    ck = torch.load(backbone, map_location="cpu", weights_only=False)
+    sizes = encoder_sizes(backbone)
+    if isinstance(ck, dict) and ck.get("format") == "semevia.ensemble.v1":
+        archs = [m["arch"] for m in ck["members"]]
+        name = f"ens{len(archs)}_pool{sum(EMBED_DIMS[a] for a in archs)}"
+    else:
+        arch = (ck.get("config") or {}).get("backbone") or ck.get("arch") or "efficientnet_b0"
+        name = "effb0_pool1280" if arch == "efficientnet_b0" else f"{arch}_pool{EMBED_DIMS[arch]}"
+    register_backbone_size(backbone_tag(backbone), backbone_input_size(backbone),
+                           "+".join(preprocess_version(s) for s in sizes), name)
 
 
 def load_backbone(backbone: str):
@@ -86,10 +105,9 @@ def load_backbone(backbone: str):
 
     if backbone == "imagenet_frozen":
         return build_model(196, pretrained=True).eval()
-    m = build_model(196, pretrained=False)
-    ck = torch.load(backbone, map_location="cpu", weights_only=False)
-    m.load_state_dict(ck["model"])
-    return m.eval()
+    from src.models.backbone import model_from_checkpoint
+
+    return model_from_checkpoint(torch.load(backbone, map_location="cpu", weights_only=False))
 
 
 def backbone_tag(backbone: str) -> str:
@@ -107,6 +125,8 @@ def main() -> None:
     ap.add_argument("--partitions", nargs="+", default=["train", "tune"])
     ap.add_argument("--crop", choices=["annotation"], default="annotation")
     ap.add_argument("--workers", type=int, default=max(1, (os.cpu_count() or 2) - 1))
+    ap.add_argument("--device", choices=["cpu", "cuda"], default="cpu",
+                    help="encoder device for learned caches (r1-r3 caches were CPU; recorded in the cache metadata)")
     ap.add_argument("--data-root", default=os.environ.get("SEMEVIA_DATA_ROOT"))
     args = ap.parse_args()
     if not args.data_root or not Path(args.data_root).is_dir():
@@ -117,10 +137,7 @@ def main() -> None:
     margin = yaml.safe_load((ROOT / "configs/features.yaml").read_text(encoding="utf-8"))["crops"]["margin"]
     if args.features == "learned":
         # Record the encoder input size first: cache_meta() below reads it into preprocess_version.
-        from src.models.backbone import backbone_input_size
-        from src.models.cache_io import register_backbone_size
-
-        register_backbone_size(backbone_tag(args.backbone), backbone_input_size(args.backbone))
+        _register(args.backbone)
     for part in args.partitions:
         btag = backbone_tag(args.backbone) if args.features == "learned" else None
         meta = cache_meta(args.features, part, args.crop, idx, btag)
@@ -131,7 +148,7 @@ def main() -> None:
         recs = read_manifest(ROOT / "artifacts/manifests" / idx["partitions"][part]["file"])
         t = time.time()
         if args.features == "learned":
-            X = _learned_cache(recs, Path(args.data_root), margin, args.backbone)
+            X = _learned_cache(recs, Path(args.data_root), margin, args.backbone, device=args.device)
         else:
             jobs = [(r.rel_path, r.box, margin) for r in recs]
             with ProcessPoolExecutor(args.workers, initializer=_init, initargs=(args.data_root,)) as ex:
@@ -139,6 +156,8 @@ def main() -> None:
         if not np.isfinite(X).all():
             raise SystemExit("non-finite features")
         meta.update(count=len(recs), elapsed_s=round(time.time() - t, 1), dim=int(X.shape[1]))
+        if args.features == "learned" and args.device != "cpu":
+            meta["device"] = args.device
         save_cache(meta, [r.image_key for r in recs], np.array([r.class_id for r in recs]), X)
         print(f"{part}: {X.shape} in {meta['elapsed_s']} s -> {npz}")
     print("store:", store_dir())

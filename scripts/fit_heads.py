@@ -81,7 +81,48 @@ def _aligned(idx: dict, part: str, backbone: str):
     return kl, yl, np.concatenate([Xl, Xc], axis=1), ml, mc
 
 
-def fit_learned(cfg: dict, idx: dict) -> None:
+def fit_pooled(c: dict, bb: str, ensemble_file: str, Xtu, ytu, ktu, out: Path, pred_dir: Path) -> tuple[dict, dict]:
+    """r4 fusion candidate (ii): log-linear pooling of the ensemble members' own classifiers, each member's
+    temperature fitted on tune; hybrid variants add the classical head's logits with a weight from a fixed grid."""
+    from src.models.backbone import load_encoder
+    from src.models.heads import fit_temperature, pooled_head
+
+    if "ckpt_" + hashlib.sha256(Path(ensemble_file).read_bytes()).hexdigest()[:12] != bb:
+        raise SystemExit("--ensemble-file does not match the learned backbone tag")
+    enc = load_encoder(ensemble_file)
+    wb, dims = enc.member_classifiers(), enc.dims
+    n = int(sum(dims))
+    members, temps, off = [], [], 0
+    for name, d, (W, b) in zip(enc.names, dims, wb):
+        z = Xtu[:, off:off + d] @ W.T + b
+        T = fit_temperature(z, ytu)
+        temps.append(T)
+        members.append({"arch": name, "embed_dim": d, "own_classifier_tune_top1": topk_accuracy(z, ytu, 1),
+                        "own_classifier_tune_top5": topk_accuracy(z, ytu, 5), "temperature_tune": round(T, 4)})
+        off += d
+    classical = json.loads((ROOT / "reports" / "classical_tune.json").read_text(encoding="utf-8"))
+    cpipe = joblib.load(store_dir() / classical["artifact"]["path"].replace("\\", "/"))
+    results, artifacts = {}, {}
+    for w in c["pool_classical_weights"]:
+        name = "deep_pool" if w == 0 else f"hybrid_pool_w{w}"
+        pipe = pooled_head(wb, temps, dims, cpipe if w > 0 else None, w)
+        z = canonical_logits(pipe, Xtu)
+        p = softmax(z)
+        r = {"classical_weight": w, "tune_top1": topk_accuracy(z, ytu, 1), "tune_top5": topk_accuracy(z, ytu, 5),
+             "tune_nll": round(float(-np.mean(np.log(np.clip(p[np.arange(len(ytu)), ytu], 1e-12, None)))), 4),
+             "input_dim": int(n + (1816 if w > 0 else 0))}
+        print(name, json.dumps(r), flush=True)
+        path = out / f"{name}_{bb}.joblib"
+        joblib.dump(pipe, path)
+        sha = hashlib.sha256(path.read_bytes()).hexdigest()
+        np.savez(pred_dir / f"tune_{name}_{bb}_annotation_{sha[:12]}.npz", keys=ktu, y=ytu, logits=z)
+        results[name] = {"spec": {"fusion": "log-linear pooling of member classifiers", "classical_weight": w},
+                         "grid": [r], "selected": r}
+        artifacts[name] = {"path": str(path.relative_to(store_dir())), "sha256": sha, "bytes": path.stat().st_size}
+    return {"members": members, "heads": results}, artifacts
+
+
+def fit_learned(cfg: dict, idx: dict, ensemble_file: str | None = None) -> None:
     from src.models.heads import FusionFeatures
 
     c = cfg["learned"]
@@ -90,6 +131,7 @@ def fit_learned(cfg: dict, idx: dict) -> None:
     ktu, ytu, Xtu, mltu, _ = _aligned(idx, "tune", bb)
     if set(ktr) & set(ktu):
         raise SystemExit("train/tune keys overlap")
+    n_learned = int(mltr["dim"])
     heads = dict(c["heads"], **c["ablations"])
     results, artifacts = {}, {}
     out = store_dir() / "heads"
@@ -101,7 +143,7 @@ def fit_learned(cfg: dict, idx: dict) -> None:
         for C in c["C_grid"]:
             t = time.time()
             pipe = make_pipeline(FusionFeatures(spec["use_learned"], tuple(spec["hc_groups"]), c["pca_components"],
-                                                spec.get("branch_balance", "equal_variance")),
+                                                spec.get("branch_balance", "equal_variance"), n_learned),
                                  LogisticRegression(C=C, max_iter=c["max_iter"], random_state=c["seed"]))
             pipe.fit(Xtr, ytr)
             z = canonical_logits(pipe, Xtu)
@@ -121,8 +163,15 @@ def fit_learned(cfg: dict, idx: dict) -> None:
         np.savez(pred_dir / f"tune_{name}_{bb}_annotation_{sha[:12]}.npz", keys=ktu, y=ytu, logits=z)
         results[name] = {"spec": spec, "grid": runs, "selected": r}
         artifacts[name] = {"path": str(path.relative_to(store_dir())), "sha256": sha, "bytes": path.stat().st_size}
+    pooled = None
+    if ensemble_file:
+        pooled, pooled_art = fit_pooled(c, bb, ensemble_file, Xtu[:, :n_learned], ytu, ktu, out, pred_dir)
+        results.update(pooled["heads"])
+        artifacts.update(pooled_art)
     report = {
         "backbone": bb,
+        "learned_dim": n_learned,
+        **({"ensemble_members": pooled["members"]} if pooled else {}),
         "backbone_status": ("DEVELOPMENT: frozen ImageNet EfficientNet-B0, not fine-tuned; does not satisfy the "
                             "fine-tuning requirement" if bb == "imagenet_frozen" else "fine-tuned checkpoint"),
         "learned_feature_version": mltr["feature_version"], "preprocess_version": mltr["preprocess_version"],
@@ -144,6 +193,8 @@ def main() -> None:
     ap.add_argument("--head", choices=["classical", "learned"], default="classical")
     ap.add_argument("--config", default="configs/heads.yaml")
     ap.add_argument("--backbone", default=None, help="override learned.backbone (e.g. ckpt_<sha12> from cache_features)")
+    ap.add_argument("--ensemble-file", default=None,
+                    help="r4: the ensemble file of that tag; adds the logit-pooling heads (fusion candidate ii)")
     args = ap.parse_args()
     cfg = yaml.safe_load((ROOT / args.config).read_text(encoding="utf-8"))
     if args.backbone:
@@ -152,7 +203,7 @@ def main() -> None:
     if args.head == "classical":
         fit_classical(cfg, idx)
     else:
-        fit_learned(cfg, idx)
+        fit_learned(cfg, idx, args.ensemble_file)
 
 
 if __name__ == "__main__":

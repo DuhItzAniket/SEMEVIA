@@ -40,21 +40,32 @@ def cache_meta(features: str, partition: str, crop: str, manifest_index: dict, b
 
         if not backbone:
             raise ValueError("learned caches need a backbone tag")
-        meta.update(feature_version=f"effb0_pool1280_{backbone}", preprocess_version=preprocess_version(backbone_size(backbone)),
+        info = backbone_info(backbone)
+        meta.update(feature_version=f"{info.get('feature_name', 'effb0_pool1280')}_{backbone}",
+                    preprocess_version=info.get("preprocess") or preprocess_version(int(info.get("input_size", 224))),
                     backbone=backbone)
     return meta
 
 
-def register_backbone_size(tag: str, size: int) -> None:
-    """Record the input size of a backbone tag (written by cache_features.py) so cache metadata is exact."""
+def register_backbone_size(tag: str, size: int, preprocess: str | None = None, feature_name: str | None = None) -> None:
+    """Record the input size of a backbone tag (written by cache_features.py) so cache metadata is exact.
+    v2 encoders also record their feature name and the joined preprocessing string of their members; r1-r3
+    tags keep the original two fields, so their cache metadata is unchanged."""
     d = store_dir() / "backbones"
     d.mkdir(parents=True, exist_ok=True)
-    (d / f"{tag}.json").write_text(json.dumps({"tag": tag, "input_size": int(size)}), encoding="utf-8")
+    rec = {"tag": tag, "input_size": int(size)}
+    if feature_name and feature_name != "effb0_pool1280":
+        rec.update(feature_name=feature_name, preprocess=preprocess)
+    (d / f"{tag}.json").write_text(json.dumps(rec), encoding="utf-8")
+
+
+def backbone_info(tag: str) -> dict:
+    p = store_dir() / "backbones" / f"{tag}.json"
+    return json.loads(p.read_text(encoding="utf-8")) if p.exists() else {"tag": tag, "input_size": 224}
 
 
 def backbone_size(tag: str) -> int:
-    p = store_dir() / "backbones" / f"{tag}.json"
-    return int(json.loads(p.read_text(encoding="utf-8"))["input_size"]) if p.exists() else 224
+    return int(backbone_info(tag).get("input_size", 224))
 
 
 def cache_paths(meta: dict) -> tuple[Path, Path]:

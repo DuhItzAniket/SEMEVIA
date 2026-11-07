@@ -1,0 +1,58 @@
+# v2 ensemble member 2 of 3: EfficientNetV2-S (torchvision ImageNet-1K weights) at 384 px.
+# Why: every PS5 entry above 94% used a ConvNeXt-class backbone; the three v2 members are different families
+# (modern CNN, compound-scaled CNN, self-supervised ViT) so their errors overlap less. The augmentations add
+# low-resolution and occlusion training (GitHub issue #2). Decision record: NEXT.md, "Iteration v2 (r4)".
+run_name: effv2s_r4
+backbone: efficientnet_v2_s
+weights: IMAGENET1K_V1
+num_classes: 196
+input_size: 384
+drop_path: 0.2
+dropout: 0.2
+channels_last: false                 # channels-last is 5x slower for this net on this GPU
+digest_prefixes: [features.0.7]       # last EfficientNetV2 stage
+crop:
+  source: annotation_box_with_jitter
+  margin: 0.05
+  jitter: 0.08
+normalize:
+  mean: [0.485, 0.456, 0.406]
+  std: [0.229, 0.224, 0.225]
+augment:
+  hflip: 0.5
+  brightness: 0.2
+  contrast: 0.2
+  blur_p: 0.1
+  grayscale_p: 0.05
+  downscale_p: 0.2
+  downscale_range: [0.2, 0.6]
+  erase_p: 0.25
+  erase_area: [0.02, 0.25]
+stages:
+  - name: head
+    trainable: [classifier]
+    epochs: 1
+    lr: 0.002
+  - name: full_finetune
+    trainable: [classifier, features]
+    epochs: 30
+    warmup_epochs: 2
+    lr_head: 0.002
+    lr_backbone: 0.0003
+    schedule: cosine
+optimizer: adamw
+weight_decay: 0.02
+label_smoothing: 0.1
+batch_size: 16
+accum_steps: 2                       # effective batch 32
+per_step_schedule: true
+grad_clip: 5.0
+early_stopping_patience: 8
+num_workers: 6
+seed: 20261107
+amp: true
+amp_dtype: bfloat16                   # Ada GPU; no fp16 overflow or loss scaling
+checkpoint:
+  dir_env: SEMEVIA_ARTIFACT_STORE
+  save_every_epoch: [last, best]
+  time_cap_minutes: 300
