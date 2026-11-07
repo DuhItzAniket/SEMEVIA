@@ -80,3 +80,30 @@ def query(index: dict, q: np.ndarray, query_version: str, k: int = 3) -> dict:
             "items": [{"rank": r + 1, "sample_key": str(index["keys"][i]), "class_id": int(index["labels"][i]),
                        "cosine_similarity": round(float(sims[i]), 4)} for r, i in enumerate(order)],
             "note": "Nearest in the curated training-reference library (3 per class). Similarity is not a probability."}
+
+
+def max_similarity(index: dict, q: np.ndarray) -> float | None:
+    """Cosine similarity of an embedding to its nearest curated training reference (r4 open-set signal)."""
+    q = np.asarray(q, dtype=np.float64).ravel()
+    n = np.linalg.norm(q)
+    if not np.isfinite(q).all() or n <= 0:
+        return None
+    return float((index["emb"].astype(np.float64) @ (q / n)).max())
+
+
+def reference_version(rc: dict, pred) -> str:
+    """Embedding version of the PyTorch encoder as cache_features/build_references record it. An ONNX FP32 encoder
+    exported through the parity gate (max abs embedding difference <= 1e-3) is treated as the same embedding."""
+    from src.models.backbone import preprocess_version
+
+    prep = pred.preprocess_version if len(pred.sizes) > 1 else preprocess_version(pred.input_size)
+    return f"{rc.get('feature_name', 'effb0_pool1280')}_{rc['backbone_tag']}|{prep}|{rc['precision']}"
+
+
+def load_for(rc: dict, pred, root: Path) -> dict | None:
+    """The release's reference index when present and built for this encoder; None otherwise."""
+    ref = rc.get("reference_index")
+    if not ref or not (Path(root) / ref).is_file():
+        return None
+    idx = load_index(Path(root) / ref)
+    return idx if idx["embedding_version"] == reference_version(rc, pred) else None

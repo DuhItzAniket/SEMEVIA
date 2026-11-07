@@ -32,13 +32,15 @@ ROOT = Path(__file__).resolve().parents[1]
 STATIC_DIR = Path(__file__).parent / "static"
 CFG = yaml.safe_load((ROOT / "configs" / "runtime.yaml").read_text(encoding="utf-8"))
 SCHEMA_VERSION = "semevia.v1"
-VERSION = "0.3.0-dev"
+VERSION = "0.4.0-dev"
+MAX_VEHICLES = 6          # all-vehicles mode: at most this many boxes are identified per photo
 MODES = ("classical", "deep", "hybrid")
 
 STATE: dict = {"ready": False, "reasons": ["starting"], "detector": None, "bundle": None, "warmup_ms": None,
                "predictor": None, "calibration": None, "cq": None, "hierarchy": None, "classes": None,
                "recognition_reason": "not loaded", "asset_sha": {}, "rc": {},
-               "references": None, "references_reason": "not loaded", "encoder_version": None}
+               "references": None, "references_reason": "not loaded", "encoder_version": None,
+               "explain_encoder": None}
 
 
 class RequestStore:
@@ -136,12 +138,17 @@ def _load_recognition(manifest: dict, status: dict) -> None:
     from src.passport.references import load_index
 
     suffix = "" if pred.encoder_runtime == "torch" else f"|{pred.encoder_runtime}"
-    STATE["encoder_version"] = (f"effb0_pool1280_{rc['backbone_tag']}|{preprocess_version(pred.input_size)}|"
-                                f"{rc['precision']}" + suffix)
+    feature_name = rc.get("feature_name", "effb0_pool1280")
+    prep = pred.preprocess_version if len(pred.sizes) > 1 else preprocess_version(pred.input_size)
+    STATE["encoder_version"] = f"{feature_name}_{rc['backbone_tag']}|{prep}|{rc['precision']}" + suffix
+    from src.passport.references import reference_version
+
+    # The ONNX FP32 encoder is exported through a parity gate, so it shares the PyTorch embedding version.
+    STATE["ref_version"] = reference_version(rc, pred)
     ref = rc.get("reference_index")
     if ref and ref in by_path and status.get(by_path[ref]["name"]) == "ok":
         idx = load_index(ROOT / ref)
-        if idx["embedding_version"] == STATE["encoder_version"]:
+        if idx["embedding_version"] == STATE["ref_version"]:
             STATE["references"] = idx
             STATE["references_reason"] = None
         else:
@@ -208,7 +215,8 @@ def _envelope(rid: str, status: str, mode: str, error: dict | None = None) -> di
                      "accepted_identity": None, "candidate_set": [], "candidate_count": 0},
         "challenge": {"state": "unavailable" if not recog else "not_requested"},
         "references": {"state": "unavailable", "reason": STATE["references_reason"], "items": []},
-        "cnn_diagnostic": {"state": "unavailable", "reason": "optional; not implemented"},
+        "cnn_diagnostic": {"state": "see explain", "reason": "Grad-CAM heat map on request: POST /explain"},
+        "explain": {"state": "unavailable" if not recog else "not_requested"},
         "processing": {},
         "model_status": {"recognition": recog, "backbone": STATE["rc"]["backbone_status"] if recog else None,
                          "calibration_kind": cal["kind"] if cal else None,
@@ -225,7 +233,90 @@ def _error(rid: str, status: str, mode: str, code: str, message: str, http: int)
     return JSONResponse(status_code=http, content=_envelope(rid, status, mode, {"code": code, "message": message}))
 
 
-def _run_pipeline(data: bytes, rid: str, mode: str, t_queue: float) -> dict:
+def _apply_novelty(pp: dict, emb, is_prod: bool) -> None:
+    """r4 open-set rule (issue #1): with a frozen similarity threshold, an input whose embedding is farther from every
+    curated training reference than the threshold is rejected even when its top probability is high."""
+    cal = STATE["calibration"]
+    sim_thr = (cal.get("reject") or {}).get("similarity_threshold") if cal else None
+    if emb is None or STATE["references"] is None:
+        return
+    from src.passport.references import max_similarity
+
+    sim = max_similarity(STATE["references"], emb)
+    pp["nearest_reference_similarity"] = None if sim is None else round(sim, 4)
+    pp["similarity_threshold"] = sim_thr
+    if is_prod and sim_thr is not None and sim is not None and sim < sim_thr \
+            and pp["decision_state"] not in ("rejected", "detection_failed"):
+        pp["decision_state"] = "rejected"
+        pp["accepted_identity"] = None
+        pp["reason_codes"] = list(pp.get("reason_codes") or []) + ["far_from_training_references"]
+
+
+def _identify_vehicles(img, cands: list, sel_i, thr: float, mode: str, primary: dict | None, images: dict) -> list:
+    """All-vehicles mode: identify every vehicle box above the target threshold (largest first, at most
+    MAX_VEHICLES), with the same crop policy, head and calibration as the primary target. The primary target's
+    numbers are reused, not recomputed."""
+    from src.models.heads import softmax
+    from src.models.inference import CropInput
+    from src.passport.decision import make_passport
+    from src.vision.coordinates import box_area, crop_bounds, expand_box
+
+    pr, cal = STATE["predictor"], STATE["calibration"]
+    from src.vision.coordinates import iou
+
+    ranked_i = sorted([i for i, d in enumerate(cands) if d.score >= thr], key=lambda i: (-box_area(cands[i].box), i))
+    if sel_i is not None and sel_i in ranked_i:          # the primary target always survives de-duplication
+        ranked_i.remove(sel_i)
+        ranked_i.insert(0, sel_i)
+    order = []
+    for i in ranked_i:   # the detector runs NMS per COCO class; one car can come back as car and truck
+        if all(iou(cands[i].box, cands[k].box) < 0.6 for k in order):
+            order.append(i)
+    order = sorted(order[:MAX_VEHICLES], key=lambda i: (-box_area(cands[i].box), i))
+    todo, cins, out = [], [], []
+    for i in order:
+        if i == sel_i and primary is not None:
+            continue
+        box = expand_box(cands[i].box, CFG["crop"]["margin"], img.width, img.height)
+        l, t, r, b = crop_bounds(box, img.width, img.height)
+        crop = np.ascontiguousarray(img.rgb[t:b, l:r])
+        todo.append((i, crop))
+        cins.append(CropInput(crop, [float(l), float(t), float(r), float(b)], (img.width, img.height)))
+    Z, E = {}, {}
+    if cins:
+        L = pr.learned(cins) if pr.has_encoder else None
+        hcX, _ = pr.classical(cins)
+        for j, ((i, crop), z) in enumerate(zip(todo, pr.score_features(mode, L, hcX))):
+            Z[i] = z
+            E[i] = L[j] if L is not None else None
+            images[f"vehicle_{i}.jpg"] = _jpeg(crop, 85)
+    is_prod = mode == cal["production_mode"]
+    T = cal["temperature"] if is_prod else 1.0
+    for i in order:
+        d = cands[i]
+        if i == sel_i and primary is not None:
+            p = np.asarray(primary["p"])
+            images.setdefault(f"vehicle_{i}.jpg", images.get("crop.jpg", b""))
+        else:
+            p = softmax(Z[i][None, :], T)[0]
+        if is_prod:
+            pp = make_passport(p, True, {"bundle_id": cal["bundle_id"], "kind": cal["kind"], "alpha": cal["alpha"],
+                                          "q": cal["q"], "n": cal["n"], "quantile_mode": cal["quantile_mode"]},
+                               STATE["cq"], cal["reject"]["threshold"], STATE["hierarchy"])
+        else:
+            pp = make_passport(p, True, None, None, None, STATE["hierarchy"])
+        _apply_novelty(pp, primary.get("emb") if (i == sel_i and primary is not None) else E.get(i), is_prod)
+        top = sorted(range(196), key=lambda c: (-p[c], c))[:3]
+        spec = pp.get("specificity") or {}
+        out.append({"index": i, "primary": i == sel_i, "box": d.box, "detector_score": round(d.score, 4),
+                    "coco_class": d.coco_class, "top3": [_class_entry(c, p[c]) for c in top],
+                    "decision_state": pp["decision_state"], "candidate_count": pp.get("candidate_count"),
+                    "supported_answer": spec.get("label") if pp["decision_state"] == "ambiguous" else None,
+                    "calibrated": is_prod, "crop_url": None})
+    return out
+
+
+def _run_pipeline(data: bytes, rid: str, mode: str, t_queue: float, all_vehicles: bool = False) -> dict:
     from src.models.detector import select_target
     from src.models.heads import softmax
     from src.models.inference import CropInput
@@ -301,7 +392,7 @@ def _run_pipeline(data: bytes, rid: str, mode: str, t_queue: float) -> dict:
             if STATE["references"] is not None and L is not None:
                 from src.passport.references import query
 
-                refs = query(STATE["references"], L[0], STATE["encoder_version"])
+                refs = query(STATE["references"], L[0], STATE["ref_version"])
                 for it in refs["items"]:
                     it.update(name=STATE["classes"][it["class_id"]]["name"], thumbnail=None,
                               thumbnail_reason="Stanford Cars images are licensed for non-commercial research only; identifier and label only")
@@ -328,6 +419,7 @@ def _run_pipeline(data: bytes, rid: str, mode: str, t_queue: float) -> dict:
             if pp.get("accepted_identity") is not None:
                 pp["accepted_identity"] = _class_entry(pp["accepted_identity"], p[pp["accepted_identity"]])
             pp["candidates"] = [_class_entry(c, p[c]) for c in pp["candidate_set"]]
+            _apply_novelty(pp, L[0] if L is not None else None, is_prod)
             resp["passport"] = pp
             if pp["decision_state"] in ("rejected", "inadequate"):
                 resp["status"] = "uncertain"
@@ -335,11 +427,23 @@ def _run_pipeline(data: bytes, rid: str, mode: str, t_queue: float) -> dict:
             images.update({"gray.png": _png(v["gray"]), "edges.png": _png(v["edges"]), "contours.png": _png(v["contours"])})
             resp["processing"]["measurements"] = hc[0].measurements
             zo = sorted(range(196), key=lambda c: (-z[c], c))
-            rec.update(crop=crop, cin_box=cin.box, image_size=cin.image_size, logits=z, class_a=zo[0], class_b=zo[1])
+            rec.update(crop=crop, cin_box=cin.box, image_size=cin.image_size, logits=z, class_a=zo[0], class_b=zo[1],
+                       top_prob_class=order[0])
             resp["challenge"] = {"state": "not_requested", "class_a": int(zo[0]), "class_b": int(zo[1])}
+            resp["explain"] = {"state": "not_requested" if mode in ("deep", "hybrid") else "unavailable",
+                               "reason": None if mode in ("deep", "hybrid") else "the classical model has no learned branch"}
+            if all_vehicles and mode in ("deep", "hybrid"):
+                t4 = time.perf_counter()
+                resp["vehicles"] = _identify_vehicles(img, cands, sel_i, thr, mode,
+                                                      {"p": p, "emb": L[0] if L is not None else None}, images)
+                timings["all_vehicles_ms"] = round((time.perf_counter() - t4) * 1000, 1)
         else:
             resp["challenge"] = {"state": "unavailable", "reason": STATE["recognition_reason"] or f"mode {mode} unavailable"}
     resp["processing"]["images"] = {k: f"/request-image/{rid}/{k}" for k in images}
+    for v in resp.get("vehicles") or []:
+        v["crop_url"] = f"/request-image/{rid}/vehicle_{v['index']}.jpg"
+    if "vehicles" not in resp:
+        resp["vehicles_state"] = "not_requested" if not all_vehicles else "not_available_for_this_result"
     timings["total_ms"] = round((time.perf_counter() - t0) * 1000 + timings["queue_ms"], 1)
     resp["timings"] = timings
     STORE.put(rid, rec)
@@ -378,6 +482,47 @@ def _run_challenge(rid: str) -> dict:
     return res
 
 
+def _explain_encoder():
+    """Grad-CAM needs the PyTorch encoder; with the ONNX runtime it is loaded on first use (verified file)."""
+    pr = STATE["predictor"]
+    if pr.model is not None:
+        return pr.model
+    if STATE["explain_encoder"] is None:
+        from src.models.backbone import load_encoder
+
+        STATE["explain_encoder"] = load_encoder(ROOT / STATE["rc"]["backbone"])
+    return STATE["explain_encoder"]
+
+
+def _run_explain(rid: str) -> dict:
+    from src.passport.gradcam import gradcam, learned_gradient, overlay
+
+    rec = STORE.get(rid)
+    if rec is None:
+        return {"request_id": rid, "state": "failed", "reason": "expired", "message": "This result has expired. Re-analyze the image."}
+    if "explain_result" in rec:
+        return rec["explain_result"]
+    if "crop" not in rec or rec["mode"] not in ("deep", "hybrid"):
+        return {"request_id": rid, "state": "unavailable", "reason": "no learned model for this result",
+                "message": "The heat map needs the deep or hybrid model and a detected vehicle."}
+    t0 = time.perf_counter()
+    enc = _explain_encoder()
+    cls = int(rec["top_prob_class"])
+    g = learned_gradient(STATE["predictor"].heads[rec["mode"]], int(sum(enc.dims)), cls)
+    res = gradcam(enc, rec["crop"], g)
+    blend, rgba = overlay(rec["crop"], res["map"])
+    rec["images"]["heat_overlay.jpg"] = _jpeg(blend, 90)
+    rec["images"]["heat.png"] = _png(rgba)
+    out = {"request_id": rid, "state": "complete", "method": "Grad-CAM", "mode": rec["mode"],
+           "class": _class_entry(cls, 0) | {"score": None}, "members": res["members"],
+           "overlay_url": f"/request-image/{rid}/heat_overlay.jpg", "heat_url": f"/request-image/{rid}/heat.png",
+           "duration_ms": round((time.perf_counter() - t0) * 1000, 1),
+           "note": ("Where the learned networks found evidence for the top answer (gradient of its logit). "
+                    "Hand-crafted features are not mapped here; the Evidence Challenge measures them causally.")}
+    rec["explain_result"] = out
+    return out
+
+
 async def _admit(fn, *args):
     if ADMISSION["waiting"] >= CFG["server"]["max_queue"]:
         return None
@@ -389,8 +534,9 @@ async def _admit(fn, *args):
         ADMISSION["waiting"] -= 1
     ADMISSION["active"] += 1
     try:
-        return await run_in_threadpool(fn, *args, time.perf_counter() - t_enq) if fn is _run_pipeline \
-            else await run_in_threadpool(fn, *args)
+        if fn is _run_pipeline:   # queue time is passed before the optional all-vehicles flag
+            return await run_in_threadpool(fn, *args[:3], time.perf_counter() - t_enq, *args[3:])
+        return await run_in_threadpool(fn, *args)
     finally:
         ADMISSION["active"] -= 1
         SEM.release()
@@ -418,12 +564,17 @@ def readyz():
                 "head_runtime": STATE["predictor"].head_runtime if STATE["predictor"] else None,
                 "head_int8_sha256": (STATE["asset_sha"].get("head_hybrid_int8.onnx")
                                      if STATE["predictor"] and STATE["predictor"].int8_session is not None else None),
-                "model_fingerprint": cal["model_fingerprint"][:12] if cal and cal.get("model_fingerprint") else None}
+                "model_fingerprint": cal["model_fingerprint"][:12] if cal and cal.get("model_fingerprint") else None,
+                "members": (STATE["predictor"].model.names if STATE["predictor"] and STATE["predictor"].model is not None
+                            else STATE["rc"].get("members")) if STATE["predictor"] else None,
+                "features": {"explain": STATE["predictor"] is not None, "all_vehicles": STATE["predictor"] is not None,
+                             "max_vehicles": MAX_VEHICLES},
+                "app_version": VERSION}
     return JSONResponse(status_code=503, content={"ready": False, "reasons": STATE["reasons"]})
 
 
 @app.post("/predict")
-async def predict(file: UploadFile = File(...), mode: str = Form("")):
+async def predict(file: UploadFile = File(...), mode: str = Form(""), all_vehicles: str = Form("")):
     from src.vision.decode import DecodeError
 
     rid = secrets.token_urlsafe(12)
@@ -436,7 +587,7 @@ async def predict(file: UploadFile = File(...), mode: str = Form("")):
         return _error(rid, "invalid_image", mode, "file_too_large",
                       f"File exceeds {max_bytes // (1024 * 1024)} MB. Choose a smaller image.", 413)
     try:
-        out = await _admit(_run_pipeline, data, rid, mode)
+        out = await _admit(_run_pipeline, data, rid, mode, all_vehicles.lower() in ("1", "true", "yes", "on"))
     except DecodeError as e:
         return _error(rid, "invalid_image", mode, e.code, e.message, 413 if e.code == "file_too_large" else 400)
     except Exception as exc:
@@ -461,6 +612,24 @@ async def challenge(payload: dict = Body(...)):
     if out is None:
         return JSONResponse(status_code=503, content={"request_id": rid, "state": "failed", "reason": "busy",
                                                       "message": "The server is busy. Retry the challenge in a few seconds."})
+    code = 200 if out["state"] == "complete" else (404 if out.get("reason") == "expired" else 409)
+    return JSONResponse(status_code=code, content=out)
+
+
+@app.post("/explain")
+async def explain(payload: dict = Body(...)):
+    rid = str(payload.get("request_id", ""))
+    if not STATE["ready"] or STATE["predictor"] is None:
+        return JSONResponse(status_code=503, content={"request_id": rid, "state": "unavailable", "reason": "not_ready",
+                                                      "message": "Recognition is not available right now."})
+    try:
+        out = await _admit(_run_explain, rid)
+    except Exception as exc:
+        return JSONResponse(status_code=500, content={"request_id": rid, "state": "failed", "reason": "internal_error",
+                                                      "message": f"Heat map failed ({type(exc).__name__})."})
+    if out is None:
+        return JSONResponse(status_code=503, content={"request_id": rid, "state": "failed", "reason": "busy",
+                                                      "message": "The server is busy. Retry in a few seconds."})
     code = 200 if out["state"] == "complete" else (404 if out.get("reason") == "expired" else 409)
     return JSONResponse(status_code=code, content=out)
 

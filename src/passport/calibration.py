@@ -107,3 +107,39 @@ def check_rows_runtime(rows: list[dict], head_runtime: str, what: str) -> None:
     bad = sum(1 for r in rows if "z_hybrid" in r and r.get("hybrid_rt", "sklearn") != head_runtime)
     if bad:
         raise SystemExit(f"{what}: {bad} row(s) were scored by a different hybrid head runtime than {head_runtime}")
+
+
+SIM_QUANTILES = (0.005, 0.01, 0.02, 0.03, 0.05, 0.10)   # r4 similarity grid: quantiles of correct tune positives
+
+
+def choose_open_set(known_conf, known_sim, known_correct, neg_conf, neg_sim, p_grid, target: float = 0.95) -> dict:
+    """r4 (issue #1): pick (probability threshold t, similarity threshold s) so that an input is accepted only if
+    max calibrated probability >= t AND nearest-reference cosine >= s. Among pairs keeping >= target of the
+    correctly classified tune positives, take the one accepting the fewest tune negatives; ties: higher retention,
+    then lower t, then lower s. The similarity grid is "no similarity rule" plus fixed quantiles of the correct
+    positives' similarities. Inputs without a detection have confidence 0 and cannot be accepted."""
+    kc, ks = np.asarray(known_conf, float), np.asarray(known_sim, float)
+    ok = np.asarray(known_correct, bool)
+    nc, ns = np.asarray(neg_conf, float), np.asarray(neg_sim, float)
+    s_grid = [-1.0] + [float(np.quantile(ks[ok], q)) for q in SIM_QUANTILES]
+    table = []
+    for t in p_grid:
+        for sthr in s_grid:
+            acc_k = (kc >= t) & (ks >= sthr)
+            acc_n = (nc >= t) & (ns >= sthr)
+            table.append({"threshold": t, "similarity_threshold": sthr,
+                          "correct_retention": float(acc_k[ok].mean()), "known_retention": float(acc_k.mean()),
+                          "negative_false_acceptance": float(acc_n.mean()) if len(nc) else None,
+                          "negatives_accepted": int(acc_n.sum())})
+    feasible = [r for r in table if r["correct_retention"] >= target]
+    if not feasible:
+        best = max(table, key=lambda r: (r["correct_retention"], -r["threshold"], -r["similarity_threshold"]))
+        rule = "retention target infeasible; highest-retention pair used"
+    else:
+        best = min(feasible, key=lambda r: (r["negatives_accepted"], -r["correct_retention"], r["threshold"],
+                                            r["similarity_threshold"]))
+        rule = (f"fewest tune negatives accepted subject to >= {target:.0%} of correctly classified tune positives "
+                "accepted; ties: higher retention, lower thresholds")
+    return {"threshold": best["threshold"], "similarity_threshold": best["similarity_threshold"],
+            "feasible": bool(feasible), "rule": rule, "table": table, "negatives_used": len(nc) > 0,
+            "similarity_grid": {"quantiles_of_correct_tune_positives": list(SIM_QUANTILES), "values": s_grid}}

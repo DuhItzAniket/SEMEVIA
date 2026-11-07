@@ -32,15 +32,21 @@
   two new augmentations for issue #2 (random downscale p 0.2 to 0.2-0.6x; random erasing p 0.25, 2-25% area).
 * **Detector candidates:** (A) stock COCO YOLO11n (r3); (B) YOLO11n fine-tuned on the train-split Stanford boxes
   (validation on tune); (C) COCO YOLO11n as the vehicle gate and primary-target selector, box replaced by the
-  fine-tuned detector's best box with IoU >= 0.5 to it. **Rule:** the candidate with the highest tune end-to-end
-  top-1 whose tune-negative false-accept count is not higher than (A)'s; ties go to the earlier letter.
+  fine-tuned detector's highest-scoring box with IoU >= 0.5 to it (else the COCO box). **Rule:** the candidate
+  with the highest tune end-to-end top-1 of the fusion-(i) hybrid head, among those whose number of tune-negative
+  photos with a selected target box is not higher than (A)'s; ties go to the earlier letter. The fine-tuned
+  detector uses the same target policy (largest box with score >= 0.25).
 * **Fusion candidates, each with a classical-feature (hybrid) and a learned-only (deep) variant:** (i) one logistic
   head on the concatenated member embeddings (+ PCA-64 handcrafted features for hybrid), fitted on train as in r3;
   (ii) the average of the three members' own classifier logits, each divided by its tune-fitted temperature
   (log-linear pooling; it is one linear layer over the joined embeddings, so it fits the existing head, INT8 and
   Passport code), and the hybrid variant adds the classical head's logits with a weight chosen on tune from
   {0, 0.05, 0.1, 0.2}. **Rule:** the highest tune end-to-end top-1;
-  hybrid is the production mode unless deep beats it by >= 0.5 pt on tune; ties go to (i).
+  the best hybrid variant and the best deep variant are taken (ties go to (i)); hybrid is the production mode
+  unless the best deep beats it by >= 0.5 pt on tune. The app's deep and hybrid modes both come from the family
+  ((i) or (ii)) of the production head, so the in-app comparison stays matched. Detector and fusion are scored on
+  the same tune pass by `scripts/select_r4.py` (`reports/select_r4_tune.json`); the chosen bundle is then
+  re-scored by the standard `scripts/evaluate.py --partition tune`, which is the number the release rule uses.
 * **Open-set (issue #1):** a second reject signal, the cosine distance from the query embedding to its nearest
   train references. Both thresholds (max probability and distance) are chosen on tune positives and the tune
   negative suite only: the pair that rejects the most tune negatives while keeping >= 95% of correctly classified

@@ -117,6 +117,9 @@ def main() -> None:
                           d["vehicle_coco_classes"], asset["sha256"])
     pred = Predictor.from_config(rc, ROOT, 4)
     hybrid_rt = pred.head_runtime.get("hybrid", "sklearn")
+    from src.passport.references import load_for, max_similarity
+
+    ref_index = load_for(rc, pred, ROOT)    # r4 open-set signal; None when the release has no matching index
     thr, margin = rt["target_policy"]["threshold"], rt["crop"]["margin"]
     bundle = manifest["bundle_id"]
     out_dir = store_dir() / "predictions"
@@ -170,9 +173,11 @@ def main() -> None:
                 H = np.stack([extract_classical(c.crop, c.box, c.image_size).vector for c in cins]).astype(np.float64)
                 zd, zh = pred.score_features("deep", L, H), pred.score_features("hybrid", L, H)
                 ms = (time.perf_counter() - t1) * 1000 / len(cins)
-                for (i, _), a, b in zip(yolo_crops, zd, zh):
+                for j, ((i, _), a, b) in enumerate(zip(yolo_crops, zd, zh)):
                     rows[i]["z_deep"] = [round(float(v), 5) for v in a]
                     rows[i]["z_hybrid"] = [round(float(v), 5) for v in b]
+                    if ref_index is not None:
+                        rows[i]["ref_sim"] = round(max_similarity(ref_index, L[j]), 6)
                     if hybrid_rt != "sklearn":
                         rows[i]["hybrid_rt"] = hybrid_rt
                     rows[i]["feat_ms_per_crop"] = round(ms, 1)
@@ -261,7 +266,8 @@ def build_report(rows, recs, partition, part, bundle, cal, rt, pred_file) -> dic
         spec_flags.append(hier.is_specific(hier.specificity(s)))
         top = int(np.argmax(p))
         ok_box = iou(r["sel_box"], gts[i]) >= 0.5
-        if p[top] >= cal["reject"]["threshold"]:
+        sim_thr = cal["reject"].get("similarity_threshold")
+        if p[top] >= cal["reject"]["threshold"] and (sim_thr is None or r.get("ref_sim", -1.0) >= sim_thr):
             accepted += 1
             acc_correct += int(ok_box and top == y[i])
         if ok_box:
@@ -275,7 +281,8 @@ def build_report(rows, recs, partition, part, bundle, cal, rt, pred_file) -> dic
                    "in-sample and not a valid conformal guarantee." if cal["kind"] == "development" and partition == "tune" else None),
         "sets_all_inputs": set_metrics(sets, y, spec_flags),
         "accepted": {"retention": ratio(accepted, len(rows)), "accepted_end_to_end_accuracy": ratio(acc_correct, accepted),
-                     "threshold": cal["reject"]["threshold"]},
+                     "threshold": cal["reject"]["threshold"],
+                     "similarity_threshold": cal["reject"].get("similarity_threshold")},
         "calibration_matched_primary": {
             "n": len(y_m), "excluded_miss_or_wrong_target": len(rows) - len(y_m),
             "ece_raw": ece(np.array([p.max() for p in raw_m]), np.array([int(np.argmax(p)) == yy for p, yy in zip(raw_m, y_m)]))["ece"] if raw_m else None,

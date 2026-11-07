@@ -34,6 +34,8 @@ def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--mode", default="hybrid", choices=["deep", "hybrid"])
     ap.add_argument("--negatives", default=None, help="negative tuning result JSON with per-image max probabilities")
+    ap.add_argument("--open-set", action="store_true",
+                    help="r4: also choose a nearest-reference similarity threshold (src.passport.calibration.choose_open_set)")
     args = ap.parse_args()
     manifest = load_manifest()
     if verify(manifest):
@@ -77,7 +79,21 @@ def main() -> None:
             raise SystemExit("negative results were scored by a different hybrid head runtime")
         # stored raw production-mode logits; an image with no detection cannot be accepted (confidence 0)
         neg_conf = np.array([softmax(np.array([x["z"]]), T)[0].max() if x.get("z") else 0.0 for x in neg["rows"]])
-    rej = choose_reject_threshold(known_conf, ccfg["reject_grid"], ccfg["known_retention_target"], neg_conf)
+    if args.open_set:
+        from src.passport.calibration import choose_open_set
+
+        if not args.negatives:
+            raise SystemExit("--open-set needs the tune negatives")
+        if any("ref_sim" not in r for r in rows if zkey in r and r.get("sel_box") is not None):
+            raise SystemExit("tune rows lack ref_sim; the release needs a matching reference index before the tune run")
+        known_sim = np.array([r.get("ref_sim", -1.0) for r in rows])
+        correct = np.array([zkey in r and r.get("sel_box") is not None and iou(r["sel_box"], gt[r["image_key"]]) >= 0.5
+                            and int(np.argmax(r[zkey])) == r["y"] for r in rows])
+        neg_sim = np.array([x.get("ref_sim", -1.0) if x.get("z") else -1.0 for x in neg["rows"]])
+        rej = choose_open_set(known_conf, known_sim, correct, neg_conf, neg_sim, ccfg["reject_grid"])
+        rej["rule_name"] = "max calibrated probability < threshold OR nearest-reference cosine < similarity_threshold"
+    else:
+        rej = choose_reject_threshold(known_conf, ccfg["reject_grid"], ccfg["known_retention_target"], neg_conf)
     runtime = rc.get("encoder_runtime", "torch")
     by_name = {a["name"]: a for a in manifest["assets"]}
     head_asset = next(a for a in manifest["assets"] if a["name"] == f"head_{args.mode}.joblib")
@@ -103,7 +119,7 @@ def main() -> None:
     }
     (ROOT / "artifacts/production_freeze.json").write_text(json.dumps(out, indent=1) + "\n", encoding="utf-8", newline="\n")
     print(json.dumps({k: out[k] for k in ("production_mode", "temperature", "model_fingerprint")}, indent=1))
-    print("reject:", rej["threshold"], rej["rule"])
+    print("reject:", rej["threshold"], rej.get("similarity_threshold"), rej["rule"])
 
 
 if __name__ == "__main__":

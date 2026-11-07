@@ -37,10 +37,27 @@ def sha(p: Path) -> str:
     return hashlib.sha256(Path(p).read_bytes()).hexdigest()
 
 
+_DIMS = {"efficientnet_b0": 1280, "convnext_base": 1024, "efficientnet_v2_s": 1280, "dinov2_vitb14": 1536}
+
+
+def _is_ensemble(p: Path) -> bool:
+    if not p.is_file():
+        return False
+    import torch
+
+    ck = torch.load(p, map_location="cpu", weights_only=False)
+    return isinstance(ck, dict) and ck.get("format") == "semevia.ensemble.v1"
+
+
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--backbone", default="imagenet_frozen", help="imagenet_frozen or a training checkpoint path")
     ap.add_argument("--calibration", default=None, help="calibration JSON for the production mode (default: development)")
+    ap.add_argument("--deep-artifact", default="deep", help="r4: heads-report key served as the deep mode (deep | deep_pool)")
+    ap.add_argument("--hybrid-artifact", default="hybrid",
+                    help="r4: heads-report key served as the hybrid mode (hybrid | hybrid_pool_w<weight>)")
+    ap.add_argument("--encoder-runtime", default=None, choices=[None, "torch", "onnx_fp32"],
+                    help="r4: record this encoder runtime in the release config (default: configs/runtime.yaml)")
     ap.add_argument("--hybrid-head", required=True, choices=["sklearn", "onnx_int8"],
                     help="hybrid head runtime of this release (onnx_int8 = INT8 graph derived from the hybrid joblib)")
     args = ap.parse_args()
@@ -53,6 +70,7 @@ def main() -> None:
     release = ROOT / "artifacts/store/release"
     release.mkdir(parents=True, exist_ok=True)
     entries = []
+    ens_extra: dict = {}
 
     # --- backbone
     if args.backbone == "imagenet_frozen":
@@ -63,6 +81,26 @@ def main() -> None:
             shutil.copyfile(th, bb_dst)
         bb_entry = {"url": IMAGENET_URL, "license": "torchvision ImageNet-1K weights (BSD-3 code licence)", "status": status}
         prefix = "dev"
+    elif _is_ensemble(Path(args.backbone)):
+        # r4: the ensemble file is released byte-identical, so its tag (ckpt_<sha12>) is the cache/head tag.
+        import torch
+
+        ck_path = Path(args.backbone)
+        ens = torch.load(ck_path, map_location="cpu", weights_only=False)
+        tag = "ckpt_" + sha(ck_path)[:12]
+        NAMES = {"convnext_base": "ConvNeXt-Base", "efficientnet_v2_s": "EfficientNetV2-S", "dinov2_vitb14": "DINOv2 ViT-B/14"}
+        parts = [f"{NAMES.get(m['arch'], m['arch'])} {m['input_size']} px ({m['run_name']}, tune top-1 "
+                 f"{m['best_ft_tune_top1']:.4f})" for m in ens["members"]]
+        status = "fine-tuned three-model ensemble: " + " + ".join(parts)
+        bb_dst = release / f"backbone_{tag}.pth"
+        if not bb_dst.exists() or sha(bb_dst) != sha(ck_path):
+            shutil.copyfile(ck_path, bb_dst)
+        bb_entry = {"url": None, "status": status, "source_checkpoint": ck_path.name,
+                    "source_checkpoints_sha256": [m["source_checkpoint_sha256"] for m in ens["members"]],
+                    "public_storage": "not yet published"}
+        prefix = "ens"
+        ens_extra = {"feature_name": f"ens{len(ens['members'])}_pool{sum(_DIMS[m['arch']] for m in ens['members'])}",
+                     "members": [m["arch"] for m in ens["members"]]}
     else:
         import torch
 
@@ -89,7 +127,8 @@ def main() -> None:
     # --- heads
     learned = json.loads((ROOT / f"reports/heads_tune_{tag}.json").read_text(encoding="utf-8"))
     classical = json.loads((ROOT / "reports/classical_tune.json").read_text(encoding="utf-8"))
-    src = {"classical": classical["artifact"], "deep": learned["artifacts"]["deep"], "hybrid": learned["artifacts"]["hybrid"]}
+    src = {"classical": classical["artifact"], "deep": learned["artifacts"][args.deep_artifact],
+           "hybrid": learned["artifacts"][args.hybrid_artifact]}
     for mode, art in src.items():
         s = store_dir() / art["path"].replace("\\", "/")
         if sha(s) != art["sha256"]:
@@ -176,11 +215,16 @@ def main() -> None:
 
         if args.hybrid_head == "onnx_int8" and cal.get("head_int8_sha256") != built["sha256"]:
             raise SystemExit("final calibration was made with a different INT8 head file; nothing written")
-        if model_fingerprint(manifest, cal["production_mode"], rc.get("encoder_runtime", "torch"),
+        if model_fingerprint(manifest, cal["production_mode"], args.encoder_runtime or rc.get("encoder_runtime", "torch"),
                              args.hybrid_head) != cal["model_fingerprint"]:
             raise SystemExit("final calibration does not match this bundle's model files; nothing written")
     release_cfg ={"bundle_id": manifest["bundle_id"], "backbone": bb_rel, "backbone_tag": tag, "backbone_status": status,
                    "calibration": cal_rel, "calibration_kind": cal.get("kind"), "precision": rc["precision"]}
+    release_cfg.update(ens_extra)
+    if args.encoder_runtime:
+        release_cfg["encoder_runtime"] = args.encoder_runtime
+    if (args.deep_artifact, args.hybrid_artifact) != ("deep", "hybrid"):
+        release_cfg["served_heads"] = {"deep": args.deep_artifact, "hybrid": args.hybrid_artifact}
     if args.hybrid_head != "sklearn":
         release_cfg["hybrid_head_runtime"] = args.hybrid_head
     # Write both files only after every check has passed, each through a temporary file.

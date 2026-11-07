@@ -67,6 +67,10 @@ def main() -> None:
                           d["vehicle_coco_classes"], det_asset["sha256"])
     pred = Predictor.from_config(rc, ROOT, 2)
     pm, T, thr = cal["production_mode"], cal["temperature"], cal["reject"]["threshold"]
+    from src.passport.references import load_for, max_similarity
+
+    ref_index = load_for(rc, pred, ROOT)
+    sim_thr = cal["reject"].get("similarity_threshold")
     up = rt["upload"]
     rows = []
     for it in items:
@@ -77,11 +81,16 @@ def main() -> None:
         row = {"neg_id": it["neg_id"], "bucket": it["bucket"], "detected": sel is not None, "z": None}
         if sel is not None:
             l, t, r, b = crop_bounds(expand_box(sel.box, rt["crop"]["margin"], img.width, img.height), img.width, img.height)
-            z, _ = pred.score_crops(pm, [CropInput(np.ascontiguousarray(img.rgb[t:b, l:r]), [l, t, r, b], (img.width, img.height))])
+            cin = CropInput(np.ascontiguousarray(img.rgb[t:b, l:r]), [l, t, r, b], (img.width, img.height))
+            L = pred.learned([cin]) if pred.has_encoder else None
+            hcX, _ = pred.classical([cin])
+            z = pred.score_features(pm, L, hcX)
             row["z"] = [round(float(v), 5) for v in z[0]]
             p = softmax(z, T)[0]
             row["max_prob"] = float(p.max())
-            row["accepted"] = bool(p.max() >= thr)
+            if ref_index is not None and L is not None:
+                row["ref_sim"] = round(max_similarity(ref_index, L[0]), 6)
+            row["accepted"] = bool(p.max() >= thr and (sim_thr is None or row.get("ref_sim", -1.0) >= sim_thr))
         else:
             row["accepted"] = False
         rows.append(row)

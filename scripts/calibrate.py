@@ -46,6 +46,8 @@ def main() -> None:
     ap.add_argument("--mode", default="hybrid", choices=["deep", "hybrid"])
     ap.add_argument("--config", default="configs/calibration.yaml")
     ap.add_argument("--backbone", default=None, help="override the backbone tag (development mode)")
+    ap.add_argument("--artifact", default=None,
+                    help="r4: heads-report key served as this mode (e.g. hybrid_pool_w0.1); default = the mode name")
     args = ap.parse_args()
     if args.final:
         return final_calibration()
@@ -53,8 +55,9 @@ def main() -> None:
     if args.backbone:
         cfg["backbone"] = args.backbone
     heads_report = json.loads((ROOT / "reports" / f"heads_tune_{cfg['backbone']}.json").read_text(encoding="utf-8"))
-    art = heads_report["artifacts"][args.mode]
-    pred = store_dir() / "predictions" / f"tune_{args.mode}_{cfg['backbone']}_annotation_{art['sha256'][:12]}.npz"
+    key = args.artifact or args.mode
+    art = heads_report["artifacts"][key]
+    pred = store_dir() / "predictions" / f"tune_{key}_{cfg['backbone']}_annotation_{art['sha256'][:12]}.npz"
     d = np.load(pred)
     z, y = d["logits"].astype(np.float64), d["y"]
     T = fit_temperature(z, y)
@@ -129,7 +132,10 @@ def final_calibration() -> None:
         **({"hybrid_head_runtime": head_rt, "head_int8_sha256": fz["head_int8_sha256"]} if head_rt != "sklearn" else {}),
         "label_order": fz["label_order"], "temperature": fz["temperature"], **cq.to_dict(),
         "score_convention": "1 - p_true with p = softmax(z / T); no-detection inputs use the uniform fallback 1 - 1/196",
-        "reject": {"rule": "max calibrated probability < threshold", "threshold": fz["reject"]["threshold"],
+        "reject": {"rule": fz["reject"].get("rule_name", "max calibrated probability < threshold"),
+                   "threshold": fz["reject"]["threshold"],
+                   **({"similarity_threshold": fz["reject"]["similarity_threshold"]}
+                      if fz["reject"].get("similarity_threshold") is not None else {}),
                    "selection": fz["reject"]["rule"], "negatives_used": fz["reject"]["negatives_used"]},
         "calibration_population": {"partition": "calibration", "count": len(rows), "manifest_sha256": part["sha256"],
                                    "detection_failures_with_fallback_score": failures,
