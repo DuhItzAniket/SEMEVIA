@@ -40,7 +40,8 @@ def main() -> None:
     ap.add_argument("--backbone", required=True)
     ap.add_argument("--onnx", required=True)
     ap.add_argument("--heads-report", required=True)
-    ap.add_argument("--heads", nargs="+", default=["deep", "hybrid"])
+    ap.add_argument("--heads", nargs="+", default=None,
+                    help="heads-report keys to check; default: the served heads in reports/select_r4_tune.json")
     ap.add_argument("--threads", type=int, default=4)
     ap.add_argument("--data-root", default=os.environ.get("SEMEVIA_DATA_ROOT"))
     args = ap.parse_args()
@@ -54,6 +55,12 @@ def main() -> None:
     idx = json.loads((ROOT / "artifacts/manifests/manifest_index.json").read_text(encoding="utf-8"))
     recs = read_manifest(ROOT / "artifacts/manifests" / idx["partitions"]["tune"]["file"])
     margin = yaml.safe_load((ROOT / "configs/features.yaml").read_text(encoding="utf-8"))["crops"]["margin"]
+    sel_path = ROOT / "reports" / "select_r4_tune.json"
+    served = list(json.loads(sel_path.read_text(encoding="utf-8"))["rule"]["served_heads"].values()) if sel_path.exists() else None
+    if args.heads is None:
+        if served is None:
+            raise SystemExit("no --heads given and no reports/select_r4_tune.json to read the served heads from")
+        args.heads = served
     rep = json.loads((ROOT / args.heads_report).read_text(encoding="utf-8"))
     if rep["backbone"] != tag:
         raise SystemExit(f"heads report is for {rep['backbone']}, not this backbone {tag}")
@@ -85,7 +92,8 @@ def main() -> None:
     ok = diff <= 1e-3 and all(a["same_argmax"] == a["of"] for a in agree.values())
     out = {"backbone_tag": tag, "onnx_sha256": hashlib.sha256(Path(args.onnx).read_bytes()).hexdigest(),
            "population": {"partition": "tune", "count": len(recs), "crops": "annotation"},
-           "max_abs_embedding_diff": diff, "heads": agree, "rule": "max abs embedding diff <= 1e-3 and all argmax equal",
+           "max_abs_embedding_diff": diff, "heads": agree, "served_heads": served,
+           "checked_heads_are_served": served is not None and set(served) <= set(args.heads), "rule": "max abs embedding diff <= 1e-3 and all argmax equal",
            "passed": bool(ok), "threads": args.threads, "wall_seconds": round(time.time() - t0, 1)}
     (ROOT / "reports" / f"onnx_parity_r4_{tag}.json").write_text(json.dumps(out, indent=1) + "\n", encoding="utf-8",
                                                                  newline="\n")

@@ -79,18 +79,84 @@ def test_multi_arch_forward_shapes():
         assert f.shape == (1, EMBED_DIMS[arch]) and z.shape == (1, 196)
 
 
+_GRADCAM_CHILD = r"""
+import sys, numpy as np
+sys.path.insert(0, sys.argv[2])
+from src.models.backbone import load_encoder
+from src.passport.gradcam import gradcam
+enc = load_encoder(sys.argv[1])
+crop = (np.random.RandomState(3).rand(40, 70, 3) * 255).astype(np.uint8)
+g = np.random.RandomState(4).randn(sum(enc.dims))
+out = gradcam(enc, crop, g, np.zeros_like(g))
+assert out["map"].shape == (40, 70) and 0 <= out["map"].min() and out["map"].max() <= 1
+e = enc.embed([crop])[0]
+off = 0
+for mem, d in zip(out["members"], enc.dims):
+    assert abs(mem["contribution"] - float(g[off:off + d] @ e[off:off + d])) < 1e-2 * (1 + abs(mem["contribution"]))
+    off += d
+assert all(p.grad is None and not p.requires_grad for m, _ in enc.members for p in m.parameters())
+print("GRADCAM_OK", flush=True)
+"""
+
+
 def test_gradcam_uses_activation_gradients_only_and_matches_affine_head(ensemble):
-    from src.passport.gradcam import gradcam
+    """Runs in a child process so the autograd pass cannot affect other tests; the child must print its verdict and
+    exit cleanly. (Hiding the GPU with CUDA_VISIBLE_DEVICES=-1 makes torch 2.14.1 crash at interpreter exit on this
+    Windows laptop, so the child inherits the normal environment; Grad-CAM itself runs on the CPU.)"""
+    import os
+    import subprocess
+    import sys
+    from pathlib import Path
 
     path, _ = ensemble
-    enc = load_encoder(path)
-    crop = (np.random.RandomState(3).rand(40, 70, 3) * 255).astype(np.uint8)
-    g = np.random.RandomState(4).randn(sum(enc.dims))
-    out = gradcam(enc, crop, g, np.zeros_like(g))
-    assert out["map"].shape == (40, 70) and 0 <= out["map"].min() and out["map"].max() <= 1
-    e = enc.embed([crop])[0]
-    off = 0
-    for mem, d in zip(out["members"], enc.dims):     # signed contribution equals g_k . e_k
-        assert abs(mem["contribution"] - float(g[off:off + d] @ e[off:off + d])) < 1e-2 * (1 + abs(mem["contribution"]))
-        off += d
-    assert all(p.grad is None and not p.requires_grad for m, _ in enc.members for p in m.parameters())
+    env = dict(os.environ, HF_HUB_OFFLINE="1")
+    r = subprocess.run([sys.executable, "-c", _GRADCAM_CHILD, str(path), str(Path(__file__).resolve().parents[1])],
+                       capture_output=True, text=True, env=env, timeout=600)
+    assert "GRADCAM_OK" in r.stdout and r.returncode == 0, r.stdout + r.stderr
+
+
+def test_dinov2_gradcam_target_carries_the_cls_gradient():
+    """The CLS half of the DINOv2 embedding must reach the token map (target = input of the last block)."""
+    import os
+    import subprocess
+    import sys
+    from pathlib import Path
+
+    child = r"""
+import sys, torch
+sys.path.insert(0, sys.argv[1])
+from src.models.backbone import build_model
+m = build_model(196, pretrained=False, arch="dinov2_vitb14").eval(); m.requires_grad_(False)
+vit = m.features.vit
+x = torch.randn(1, 3, 56, 56)
+with torch.no_grad():
+    H = vit(pixel_values=x, output_hidden_states=True).hidden_states[-2]
+H = H.detach().requires_grad_(True)
+o = vit.encoder.layer[-1](H); o = o[0] if isinstance(o, (tuple, list)) else o
+w = torch.randn(768)
+cls_only = (vit.layernorm(o)[0, 0] * w).sum()      # CLS output: reaches patch tokens only through the last attention
+(g,) = torch.autograd.grad(cls_only, H)
+assert float(g[0, 1:].abs().sum()) > 0
+print("CLS_OK", flush=True)
+"""
+    env = dict(os.environ, HF_HUB_OFFLINE="1")
+    r = subprocess.run([sys.executable, "-c", child, str(Path(__file__).resolve().parents[1])],
+                       capture_output=True, text=True, env=env, timeout=600)
+    assert "CLS_OK" in r.stdout and r.returncode == 0, r.stdout + r.stderr
+
+
+def test_pooled_hybrid_head_on_full_rows():
+    from sklearn.linear_model import LogisticRegression
+    from sklearn.pipeline import make_pipeline
+    from sklearn.preprocessing import StandardScaler
+
+    rng = np.random.RandomState(7)
+    dims, C = [3, 5], 196
+    wb = [(rng.randn(C, d), rng.randn(C)) for d in dims]
+    hc = rng.randn(400, 1816)
+    cp = make_pipeline(StandardScaler(), LogisticRegression(max_iter=30)).fit(hc, np.arange(400) % C)
+    e = rng.randn(400, sum(dims))
+    X = np.concatenate([e, hc], 1)
+    z = canonical_logits(pooled_head(wb, [1.0, 2.0], dims, cp, 0.1), X)
+    deep = canonical_logits(pooled_head(wb, [1.0, 2.0], dims), X)
+    np.testing.assert_allclose(z, deep + 0.1 * canonical_logits(cp, hc), atol=1e-9)

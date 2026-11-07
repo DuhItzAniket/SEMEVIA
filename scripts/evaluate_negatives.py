@@ -62,7 +62,9 @@ def main() -> None:
     from src.vision.coordinates import crop_bounds, expand_box
     from src.vision.decode import decode_image
 
-    d = rt["detector"]
+    from src.release import detector_config
+
+    d = detector_config()
     det_asset = next(a for a in manifest["assets"] if a["name"] == "yolo11n.pt")
     from src.models.detector import detector_from_config
 

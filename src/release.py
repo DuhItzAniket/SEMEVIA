@@ -33,6 +33,18 @@ def recognition_config() -> dict:
     return rc
 
 
+def detector_config() -> dict:
+    """configs/runtime.yaml detector settings, overridden by the release's "detector" block (r4 candidates B/C,
+    written by scripts/promote_bundle.py --detector-variant). The variant is therefore part of the bundle, so an
+    edit to runtime.yaml alone can neither switch it nor change older releases' fingerprints."""
+    import yaml
+
+    d = dict(yaml.safe_load((ROOT / "configs" / "runtime.yaml").read_text(encoding="utf-8"))["detector"])
+    if RELEASE_CONFIG.exists():
+        d.update(json.loads(RELEASE_CONFIG.read_text(encoding="utf-8")).get("detector") or {})
+    return d
+
+
 def sha256_file(path: Path) -> str:
     h = hashlib.sha256()
     with open(path, "rb") as f:

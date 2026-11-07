@@ -116,7 +116,12 @@ def _load_recognition(manifest: dict, status: dict) -> None:
     if cal.get("kind") == "final" and cal.get("model_fingerprint"):
         from src.passport.calibration import model_fingerprint, record_open_set
 
-        if model_fingerprint(manifest, cal["production_mode"], runtime, head_rt, record_open_set(cal)) != cal["model_fingerprint"]:
+        try:
+            fp = model_fingerprint(manifest, cal["production_mode"], runtime, head_rt, record_open_set(cal))
+        except ValueError as exc:
+            STATE["recognition_reason"] = f"cannot verify the calibrated pipeline: {exc}; recognition disabled"
+            return
+        if fp != cal["model_fingerprint"]:
             STATE["recognition_reason"] = "model files or runtimes differ from the calibrated pipeline; recognition disabled"
             return
     pred = Predictor.from_config(rc, ROOT, int(os.environ.get("SEMEVIA_TORCH_THREADS", CFG["server"]["torch_threads"])),
@@ -127,6 +132,11 @@ def _load_recognition(manifest: dict, status: dict) -> None:
     for m in pred.modes:  # real warmup of every mode before readiness
         pred.score_crops(m, [CropInput(dummy, [0, 0, 240, 160], (240, 160))])
     STATE["predictor"] = pred
+    if pred.model is None and pred.has_encoder:
+        # ONNX encoder runtime: Grad-CAM needs the PyTorch networks; load them now so memory is known at readiness.
+        from src.models.backbone import load_encoder
+
+        STATE["explain_encoder"] = load_encoder(ROOT / rc["backbone"])
     STATE["calibration"] = cal
     STATE["cq"] = ConformalQuantile(cal["alpha"], cal["n"], cal["k"], cal["quantile_mode"], cal["q"])
     STATE["hierarchy"] = Hierarchy.load()
@@ -175,7 +185,9 @@ def _load_models() -> None:
         STATE["reasons"] = problems
         return
     status = asset_status(manifest)
-    det_cfg = CFG["detector"]
+    from src.release import detector_config
+
+    det_cfg = detector_config()
     asset = next(a for a in manifest["assets"] if a["name"] == "yolo11n.pt")
     from src.models.detector import detector_from_config
 
@@ -252,7 +264,7 @@ def _apply_novelty(pp: dict, emb, is_prod: bool) -> None:
     sim = max_similarity(STATE["references"], emb)
     pp["nearest_reference_similarity"] = None if sim is None else round(sim, 4)
     pp["similarity_threshold"] = sim_thr
-    if is_prod and sim_thr is not None and sim is not None and sim < sim_thr \
+    if is_prod and sim_thr is not None and (sim is None or sim < sim_thr) \
             and pp["decision_state"] not in ("rejected", "detection_failed"):
         pp["decision_state"] = "rejected"
         pp["accepted_identity"] = None
@@ -447,6 +459,7 @@ def _run_pipeline(data: bytes, rid: str, mode: str, t_queue: float, all_vehicles
                 timings["all_vehicles_ms"] = round((time.perf_counter() - t4) * 1000, 1)
         else:
             resp["challenge"] = {"state": "unavailable", "reason": STATE["recognition_reason"] or f"mode {mode} unavailable"}
+            resp["explain"] = {"state": "unavailable", "reason": STATE["recognition_reason"] or f"mode {mode} unavailable"}
     resp["processing"]["images"] = {k: f"/request-image/{rid}/{k}" for k in images}
     for v in resp.get("vehicles") or []:
         v["crop_url"] = f"/request-image/{rid}/vehicle_{v['index']}.jpg"

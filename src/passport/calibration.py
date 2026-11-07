@@ -70,13 +70,14 @@ def final_conformal_scores(rows: list[dict], zkey: str, T: float, n_classes: int
     return s, failures
 
 
-def detector_descriptor() -> dict | None:
-    """The detector variant configured in configs/runtime.yaml (r4 candidates B/C), or None for the r1-r3 setup
-    (stock yolo11n.pt, COCO vehicle classes, no box refiner), which keeps older fingerprints unchanged."""
-    import yaml
+def detector_descriptor(d: dict | None = None) -> dict | None:
+    """The detector variant of a release (r4 candidates B/C; default: src.release.detector_config()), or None for
+    the r1-r3 setup (stock yolo11n.pt, COCO vehicle classes, no box refiner), which keeps older fingerprints
+    unchanged."""
+    if d is None:
+        from src.release import detector_config
 
-    root = Path(__file__).resolve().parents[2]
-    d = yaml.safe_load((root / "configs" / "runtime.yaml").read_text(encoding="utf-8"))["detector"]
+        d = detector_config()
     desc = {"weights": Path(d["weights"]).name, "refine": Path(d["refine_weights"]).name if d.get("refine_weights") else None,
             "classes": sorted(int(k) for k in d["vehicle_coco_classes"])}
     return None if desc == {"weights": "yolo11n.pt", "refine": None, "classes": [2, 5, 7]} else desc
@@ -88,7 +89,7 @@ def record_open_set(rec: dict | None) -> bool:
 
 
 def model_fingerprint(manifest: dict, production_mode: str, encoder_runtime: str, head_runtime: str = "sklearn",
-                      open_set: bool = False) -> str:
+                      open_set: bool = False, detector: dict | None = None) -> str:
     """Hash of every asset that changes predictions (detector, backbone, heads, ONNX encoder if used, INT8 hybrid
     head if used). With the default sklearn head the payload is exactly the earlier one, so older freezes verify.
     r4 additions, present only when used: the detector variant (configs/runtime.yaml) and, with the open-set rule,
@@ -107,7 +108,7 @@ def model_fingerprint(manifest: dict, production_mode: str, encoder_runtime: str
             raise ValueError(f"head runtime {head_runtime} needs exactly one {INT8_NAME} asset in the manifest")
         payload = {"assets": sorted(keep + int8), "mode": production_mode, "runtime": encoder_runtime,
                    "head_runtime": head_runtime}
-    det = detector_descriptor()
+    det = detector_descriptor(detector)
     if det is not None:
         payload["detector"] = det
     if open_set:

@@ -86,13 +86,15 @@ def gradcam(encoder, crop: np.ndarray, g_full: np.ndarray, center: np.ndarray | 
     pos = [max(v, 0.0) for v in contribs]
     wsum = sum(pos)
     weights = [v / wsum for v in pos] if wsum > 0 else [1.0 / len(pos)] * len(pos)
+    definition = ("share of positive evidence g.(e - c) for the shown class, per member network" if wsum > 0 else
+                  "equal weights: no member network had positive evidence for the shown class")
     combo = sum(m * wt for m, wt in zip(maps, weights))
     if combo.max() > 0:
         combo = combo / combo.max()
     return {"map": combo,
             "members": [{"arch": n, "share": round(wt, 3), "contribution": round(v, 4)}
                         for n, wt, v in zip(encoder.names, weights, contribs)],
-            "share_definition": "share of positive evidence g.(e - c) for the shown class, per member network"}
+            "share_definition": definition}
 
 
 def _turbo(v: np.ndarray) -> np.ndarray:

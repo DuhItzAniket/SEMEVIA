@@ -112,7 +112,9 @@ def main() -> None:
         pop_name = args.subset
     elif args.condition != "clean":
         raise SystemExit("stress conditions run only on a declared stress subset")
-    d = rt["detector"]
+    from src.release import detector_config
+
+    d = detector_config()
     asset = next(a for a in manifest["assets"] if a["name"] == "yolo11n.pt")
     from src.models.detector import detector_from_config
 

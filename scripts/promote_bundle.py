@@ -58,6 +58,8 @@ def main() -> None:
                     help="r4: heads-report key served as the hybrid mode (hybrid | hybrid_pool_w<weight>)")
     ap.add_argument("--ft-detector", default=None,
                     help="r4: fine-tuned YOLO11n weights (scripts/train_detector.py best.pt) released as yolo11n_cars_r4.pt")
+    ap.add_argument("--detector-variant", default="A", choices=["A", "B", "C"],
+                    help="r4: A stock COCO YOLO11n; B fine-tuned detector only; C COCO gate + fine-tuned box refiner")
     ap.add_argument("--encoder-runtime", default=None, choices=[None, "torch", "onnx_fp32"],
                     help="r4: record this encoder runtime in the release config (default: configs/runtime.yaml)")
     ap.add_argument("--hybrid-head", required=True, choices=["sklearn", "onnx_int8"],
@@ -112,7 +114,10 @@ def main() -> None:
         if state.get("finetune_epochs_completed", 0) < 1:
             raise SystemExit("checkpoint has no completed last-stage fine-tuning epoch; it cannot be the production backbone")
         tag = "ckpt_" + sha(ck_path)[:12]
-        status = (f"fine-tuned EfficientNet-B0 ({ck['config']['run_name']}, {state['finetune_epochs_completed']} fine-tuning "
+        _arch_name = {"efficientnet_b0": "EfficientNet-B0", "convnext_base": "ConvNeXt-Base",
+                      "efficientnet_v2_s": "EfficientNetV2-S", "dinov2_vitb14": "DINOv2 ViT-B/14"}
+        status = (f"fine-tuned {_arch_name.get(ck['config'].get('backbone', 'efficientnet_b0'))} "
+                  f"({ck['config']['run_name']}, {state['finetune_epochs_completed']} fine-tuning "
                   f"epoch(s), best tune top-1 {state['best_ft_top1']:.4f})")
         bb_dst = release / f"backbone_{tag}.pth"
         payload = {"model": ck["model"], "source_checkpoint_sha256": sha(ck_path), "run_name": ck["config"]["run_name"]}
@@ -132,6 +137,14 @@ def main() -> None:
 
     # --- optional fine-tuned detector (r4 candidates B and C); configs/runtime.yaml decides how it is used
     pending_copies = []
+    if args.detector_variant != "A" and not args.ft_detector:
+        raise SystemExit(f"detector variant {args.detector_variant} needs --ft-detector")
+    ft_rel = "artifacts/store/release/yolo11n_cars_r4.pt"
+    det_block = {"A": {}, "B": {"weights": ft_rel, "vehicle_coco_classes": {0: "car"}},
+                 "C": {"refine_weights": ft_rel}}[args.detector_variant]
+    import yaml as _yaml
+
+    det_cfg_new = dict(_yaml.safe_load((ROOT / "configs/runtime.yaml").read_text(encoding="utf-8"))["detector"], **det_block)
     if args.ft_detector:
         det_dst = release / "yolo11n_cars_r4.pt"
         pending_copies.append((Path(args.ft_detector), det_dst))      # copied only after every check has passed
@@ -227,17 +240,14 @@ def main() -> None:
     # part of the bundle id (and therefore of every prediction file name) when they differ from r1-r3.
     from src.passport.calibration import detector_descriptor
 
+    desc = detector_descriptor(det_cfg_new)
     enc_rt = args.encoder_runtime or rc.get("encoder_runtime", "torch")
     if enc_rt != "torch":
         if not any(e["path"] == rc["onnx_encoder"] for e in entries):
             raise SystemExit(f"encoder runtime {enc_rt} needs the parity-checked ONNX encoder in this bundle; nothing written")
         ids.append(f"encoder_runtime={enc_rt}")
-    if detector_descriptor() is not None:
-        ids.append("detector=" + json.dumps(detector_descriptor(), sort_keys=True))
-        used = {detector_descriptor()["weights"], detector_descriptor()["refine"]} - {None, "yolo11n.pt"}
-        missing = used - {a["name"] for a in keep + entries}
-        if missing:
-            raise SystemExit(f"configs/runtime.yaml uses {sorted(missing)} but it is not in this bundle (pass --ft-detector)")
+    if desc is not None:
+        ids.append("detector=" + json.dumps(desc, sort_keys=True))
     manifest["bundle_id"] = f"{prefix}_{tag}_" + hashlib.sha256(json.dumps(ids).encode()).hexdigest()[:10]
     manifest["note"] = (f"{'Development' if prefix == 'dev' else 'Fine-tuned'} bundle: YOLO11n detector + {status} + "
                         f"classical/deep/hybrid heads + {cal.get('kind')} calibration.")
@@ -249,11 +259,13 @@ def main() -> None:
         from src.passport.calibration import record_open_set
 
         if model_fingerprint(manifest, cal["production_mode"], args.encoder_runtime or rc.get("encoder_runtime", "torch"),
-                             args.hybrid_head, record_open_set(cal)) != cal["model_fingerprint"]:
+                             args.hybrid_head, record_open_set(cal), det_cfg_new) != cal["model_fingerprint"]:
             raise SystemExit("final calibration does not match this bundle's model files; nothing written")
     release_cfg ={"bundle_id": manifest["bundle_id"], "backbone": bb_rel, "backbone_tag": tag, "backbone_status": status,
                    "calibration": cal_rel, "calibration_kind": cal.get("kind"), "precision": rc["precision"]}
     release_cfg.update(ens_extra)
+    if det_block:
+        release_cfg["detector"] = det_block
     if args.encoder_runtime:
         release_cfg["encoder_runtime"] = args.encoder_runtime
     if (args.deep_artifact, args.hybrid_artifact) != ("deep", "hybrid"):

@@ -13,12 +13,13 @@ HC_GROUPS = {"hog": (0, 1764), "lbp": (1764, 1774), "hsv": (1774, 1806), "geomet
 
 
 class FusionFeatures(BaseEstimator, TransformerMixin):
-    n_learned = N_LEARNED     # class default: heads pickled before r4 have no instance attribute
     """Input rows: [learned 1280 | handcrafted 1816]. Output: standardized learned branch and/or
     standardized handcrafted groups -> PCA (<= pca_components, capped by rank) -> standardized.
     branch_balance "equal_variance" rescales the handcrafted branch so both branches carry equal
     total variance; "per_feature" leaves every output feature at unit variance. All transforms fit
     on training rows. Order (fixed): standardize -> PCA -> standardize -> branch scale."""
+
+    n_learned = N_LEARNED     # class default: heads pickled before r4 have no instance attribute
 
     def __init__(self, use_learned: bool = True, hc_groups: tuple = (), pca_components: int = 64,
                  branch_balance: str = "equal_variance", n_learned: int = N_LEARNED):

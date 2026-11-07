@@ -79,3 +79,17 @@ def test_fusion_per_feature_mode_keeps_unit_variance():
         raise AssertionError("expected ValueError")
     except ValueError:
         pass
+
+
+def test_rng_state_restores_from_a_device_mapped_checkpoint():
+    """Resume restores RNG states saved as CPU ByteTensors even when the checkpoint was mapped elsewhere."""
+    import torch
+
+    from src.models.training import _rng_state, _set_rng_state
+
+    s = _rng_state()
+    s["torch"] = s["torch"].clone()
+    _set_rng_state(s)                         # must not raise
+    a = torch.rand(3)
+    _set_rng_state(s)
+    assert torch.equal(a, torch.rand(3))
