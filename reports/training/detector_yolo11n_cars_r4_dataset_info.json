@@ -1,0 +1,12 @@
+{
+ "train": {
+  "images": 6514,
+  "rotated_copies": 15,
+  "manifest_sha256": "a78aaf50b8171e4452179e8095dc54899ed16a280233a7152c3997b1fd87c179"
+ },
+ "tune": {
+  "images": 815,
+  "rotated_copies": 4,
+  "manifest_sha256": "0f54c77a26c98e021bf8472511f7db67e84e2cbc0258caa3048298efb0da79e3"
+ }
+}

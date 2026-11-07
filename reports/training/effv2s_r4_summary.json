@@ -1,0 +1,535 @@
+{
+ "run_name": "effv2s_r4",
+ "smoke": false,
+ "wall_seconds": 3109.0,
+ "best_tune_top1_any": 0.9546012269938651,
+ "best_tune_top1_finetuned": 0.9546012269938651,
+ "finetune_epochs_completed": 23,
+ "fine_tuning_requirement_met": true,
+ "history": [
+  {
+   "stage": "head",
+   "epoch_in_stage": 1,
+   "global_epoch": 1,
+   "train_loss": 4.332687340011105,
+   "train_images": 6514,
+   "tune": {
+    "loss": 3.3295430516904116,
+    "top1": 0.2049079754601227,
+    "top5": 0.501840490797546
+   },
+   "epoch_seconds": 78.4,
+   "trainable_tensors": 2,
+   "device": "cuda",
+   "lr": [
+    0.002
+   ]
+  },
+  {
+   "stage": "full_finetune",
+   "epoch_in_stage": 1,
+   "global_epoch": 2,
+   "train_loss": 3.6791404196189013,
+   "train_images": 6514,
+   "tune": {
+    "loss": 1.5933746361293675,
+    "top1": 0.6220858895705521,
+    "top5": 0.9153374233128835
+   },
+   "epoch_seconds": 215.4,
+   "trainable_tensors": 452,
+   "device": "cuda",
+   "lr": [
+    0.00099755,
+    0.00014963
+   ],
+   "pretrained_changed": {
+    "features.0.7": true
+   }
+  },
+  {
+   "stage": "full_finetune",
+   "epoch_in_stage": 2,
+   "global_epoch": 3,
+   "train_loss": 1.9598850479219676,
+   "train_images": 6514,
+   "tune": {
+    "loss": 0.6947294755947371,
+    "top1": 0.8306748466257668,
+    "top5": 0.9791411042944785
+   },
+   "epoch_seconds": 128.3,
+   "trainable_tensors": 452,
+   "device": "cuda",
+   "lr": [
+    0.00199755,
+    0.00029963
+   ],
+   "pretrained_changed": {
+    "features.0.7": true
+   }
+  },
+  {
+   "stage": "full_finetune",
+   "epoch_in_stage": 3,
+   "global_epoch": 4,
+   "train_loss": 1.4564942943197032,
+   "train_images": 6514,
+   "tune": {
+    "loss": 0.5544502085703282,
+    "top1": 0.8748466257668711,
+    "top5": 0.9938650306748467
+   },
+   "epoch_seconds": 126.6,
+   "trainable_tensors": 452,
+   "device": "cuda",
+   "lr": [
+    0.00199374,
+    0.00029906
+   ],
+   "pretrained_changed": {
+    "features.0.7": true
+   }
+  },
+  {
+   "stage": "full_finetune",
+   "epoch_in_stage": 4,
+   "global_epoch": 5,
+   "train_loss": 1.2433042243685795,
+   "train_images": 6514,
+   "tune": {
+    "loss": 0.39132508295445356,
+    "top1": 0.9226993865030675,
+    "top5": 0.9950920245398773
+   },
+   "epoch_seconds": 127.6,
+   "trainable_tensors": 452,
+   "device": "cuda",
+   "lr": [
+    0.00197499,
+    0.00029625
+   ],
+   "pretrained_changed": {
+    "features.0.7": true
+   }
+  },
+  {
+   "stage": "full_finetune",
+   "epoch_in_stage": 5,
+   "global_epoch": 6,
+   "train_loss": 1.1339028950370014,
+   "train_images": 6514,
+   "tune": {
+    "loss": 0.39263066631153315,
+    "top1": 0.9263803680981595,
+    "top5": 0.9950920245398773
+   },
+   "epoch_seconds": 127.6,
+   "trainable_tensors": 452,
+   "device": "cuda",
+   "lr": [
+    0.00194397,
+    0.0002916
+   ],
+   "pretrained_changed": {
+    "features.0.7": true
+   }
+  },
+  {
+   "stage": "full_finetune",
+   "epoch_in_stage": 6,
+   "global_epoch": 7,
+   "train_loss": 1.0838790037970913,
+   "train_images": 6514,
+   "tune": {
+    "loss": 0.3485903538077887,
+    "top1": 0.9337423312883436,
+    "top5": 0.9975460122699387
+   },
+   "epoch_seconds": 127.9,
+   "trainable_tensors": 452,
+   "device": "cuda",
+   "lr": [
+    0.00190109,
+    0.00028516
+   ],
+   "pretrained_changed": {
+    "features.0.7": true
+   }
+  },
+  {
+   "stage": "full_finetune",
+   "epoch_in_stage": 7,
+   "global_epoch": 8,
+   "train_loss": 1.0502449813195083,
+   "train_images": 6514,
+   "tune": {
+    "loss": 0.41981713113609265,
+    "top1": 0.9276073619631902,
+    "top5": 0.9914110429447853
+   },
+   "epoch_seconds": 126.8,
+   "trainable_tensors": 452,
+   "device": "cuda",
+   "lr": [
+    0.00184687,
+    0.00027703
+   ],
+   "pretrained_changed": {
+    "features.0.7": true
+   }
+  },
+  {
+   "stage": "full_finetune",
+   "epoch_in_stage": 8,
+   "global_epoch": 9,
+   "train_loss": 1.036329584616549,
+   "train_images": 6514,
+   "tune": {
+    "loss": 0.44225973468616697,
+    "top1": 0.9300613496932515,
+    "top5": 0.9914110429447853
+   },
+   "epoch_seconds": 126.5,
+   "trainable_tensors": 452,
+   "device": "cuda",
+   "lr": [
+    0.001782,
+    0.0002673
+   ],
+   "pretrained_changed": {
+    "features.0.7": true
+   }
+  },
+  {
+   "stage": "full_finetune",
+   "epoch_in_stage": 9,
+   "global_epoch": 10,
+   "train_loss": 1.0254335900483265,
+   "train_images": 6514,
+   "tune": {
+    "loss": 0.43084591722195864,
+    "top1": 0.9202453987730062,
+    "top5": 0.992638036809816
+   },
+   "epoch_seconds": 127.0,
+   "trainable_tensors": 452,
+   "device": "cuda",
+   "lr": [
+    0.0017073,
+    0.0002561
+   ],
+   "pretrained_changed": {
+    "features.0.7": true
+   }
+  },
+  {
+   "stage": "full_finetune",
+   "epoch_in_stage": 10,
+   "global_epoch": 11,
+   "train_loss": 1.0013063763195948,
+   "train_images": 6514,
+   "tune": {
+    "loss": 0.4163708740948168,
+    "top1": 0.9337423312883436,
+    "top5": 0.9950920245398773
+   },
+   "epoch_seconds": 127.0,
+   "trainable_tensors": 452,
+   "device": "cuda",
+   "lr": [
+    0.0016237,
+    0.00024356
+   ],
+   "pretrained_changed": {
+    "features.0.7": true
+   }
+  },
+  {
+   "stage": "full_finetune",
+   "epoch_in_stage": 11,
+   "global_epoch": 12,
+   "train_loss": 0.9913024683470077,
+   "train_images": 6514,
+   "tune": {
+    "loss": 0.36340614666968035,
+    "top1": 0.9361963190184049,
+    "top5": 0.9950920245398773
+   },
+   "epoch_seconds": 126.3,
+   "trainable_tensors": 452,
+   "device": "cuda",
+   "lr": [
+    0.00153226,
+    0.00022984
+   ],
+   "pretrained_changed": {
+    "features.0.7": true
+   }
+  },
+  {
+   "stage": "full_finetune",
+   "epoch_in_stage": 12,
+   "global_epoch": 13,
+   "train_loss": 0.9790960410126595,
+   "train_images": 6514,
+   "tune": {
+    "loss": 0.38603423387726393,
+    "top1": 0.9361963190184049,
+    "top5": 0.9938650306748467
+   },
+   "epoch_seconds": 128.1,
+   "trainable_tensors": 452,
+   "device": "cuda",
+   "lr": [
+    0.00143413,
+    0.00021512
+   ],
+   "pretrained_changed": {
+    "features.0.7": true
+   }
+  },
+  {
+   "stage": "full_finetune",
+   "epoch_in_stage": 13,
+   "global_epoch": 14,
+   "train_loss": 0.9681981251874437,
+   "train_images": 6514,
+   "tune": {
+    "loss": 0.3856212854385376,
+    "top1": 0.9361963190184049,
+    "top5": 0.9938650306748467
+   },
+   "epoch_seconds": 125.9,
+   "trainable_tensors": 452,
+   "device": "cuda",
+   "lr": [
+    0.00133054,
+    0.00019958
+   ],
+   "pretrained_changed": {
+    "features.0.7": true
+   }
+  },
+  {
+   "stage": "full_finetune",
+   "epoch_in_stage": 14,
+   "global_epoch": 15,
+   "train_loss": 0.967741271817761,
+   "train_images": 6514,
+   "tune": {
+    "loss": 0.371221207109697,
+    "top1": 0.9447852760736196,
+    "top5": 0.9901840490797545
+   },
+   "epoch_seconds": 126.3,
+   "trainable_tensors": 452,
+   "device": "cuda",
+   "lr": [
+    0.00122279,
+    0.00018342
+   ],
+   "pretrained_changed": {
+    "features.0.7": true
+   }
+  },
+  {
+   "stage": "full_finetune",
+   "epoch_in_stage": 15,
+   "global_epoch": 16,
+   "train_loss": 0.9497577276631005,
+   "train_images": 6514,
+   "tune": {
+    "loss": 0.3760380016514129,
+    "top1": 0.9546012269938651,
+    "top5": 0.9950920245398773
+   },
+   "epoch_seconds": 127.7,
+   "trainable_tensors": 452,
+   "device": "cuda",
+   "lr": [
+    0.00111224,
+    0.00016684
+   ],
+   "pretrained_changed": {
+    "features.0.7": true
+   }
+  },
+  {
+   "stage": "full_finetune",
+   "epoch_in_stage": 16,
+   "global_epoch": 17,
+   "train_loss": 0.9397955637677959,
+   "train_images": 6514,
+   "tune": {
+    "loss": 0.3694177326249199,
+    "top1": 0.950920245398773,
+    "top5": 0.996319018404908
+   },
+   "epoch_seconds": 127.5,
+   "trainable_tensors": 452,
+   "device": "cuda",
+   "lr": [
+    0.00100027,
+    0.00015004
+   ],
+   "pretrained_changed": {
+    "features.0.7": true
+   }
+  },
+  {
+   "stage": "full_finetune",
+   "epoch_in_stage": 17,
+   "global_epoch": 18,
+   "train_loss": 0.9328511999837087,
+   "train_images": 6514,
+   "tune": {
+    "loss": 0.3818431763561225,
+    "top1": 0.950920245398773,
+    "top5": 0.9950920245398773
+   },
+   "epoch_seconds": 126.9,
+   "trainable_tensors": 452,
+   "device": "cuda",
+   "lr": [
+    0.00088831,
+    0.00013325
+   ],
+   "pretrained_changed": {
+    "features.0.7": true
+   }
+  },
+  {
+   "stage": "full_finetune",
+   "epoch_in_stage": 18,
+   "global_epoch": 19,
+   "train_loss": 0.926661539048478,
+   "train_images": 6514,
+   "tune": {
+    "loss": 0.3723741417282198,
+    "top1": 0.9521472392638037,
+    "top5": 0.992638036809816
+   },
+   "epoch_seconds": 126.7,
+   "trainable_tensors": 452,
+   "device": "cuda",
+   "lr": [
+    0.00077775,
+    0.00011666
+   ],
+   "pretrained_changed": {
+    "features.0.7": true
+   }
+  },
+  {
+   "stage": "full_finetune",
+   "epoch_in_stage": 19,
+   "global_epoch": 20,
+   "train_loss": 0.9206993116496492,
+   "train_images": 6514,
+   "tune": {
+    "loss": 0.3744366653126442,
+    "top1": 0.950920245398773,
+    "top5": 0.992638036809816
+   },
+   "epoch_seconds": 127.3,
+   "trainable_tensors": 452,
+   "device": "cuda",
+   "lr": [
+    0.00066998,
+    0.0001005
+   ],
+   "pretrained_changed": {
+    "features.0.7": true
+   }
+  },
+  {
+   "stage": "full_finetune",
+   "epoch_in_stage": 20,
+   "global_epoch": 21,
+   "train_loss": 0.9118963576256223,
+   "train_images": 6514,
+   "tune": {
+    "loss": 0.3688578169770036,
+    "top1": 0.9546012269938651,
+    "top5": 0.9938650306748467
+   },
+   "epoch_seconds": 128.1,
+   "trainable_tensors": 452,
+   "device": "cuda",
+   "lr": [
+    0.00056636,
+    8.495e-05
+   ],
+   "pretrained_changed": {
+    "features.0.7": true
+   }
+  },
+  {
+   "stage": "full_finetune",
+   "epoch_in_stage": 21,
+   "global_epoch": 22,
+   "train_loss": 0.9096480035913623,
+   "train_images": 6514,
+   "tune": {
+    "loss": 0.366289959802218,
+    "top1": 0.9546012269938651,
+    "top5": 0.9914110429447853
+   },
+   "epoch_seconds": 128.2,
+   "trainable_tensors": 452,
+   "device": "cuda",
+   "lr": [
+    0.0004682,
+    7.023e-05
+   ],
+   "pretrained_changed": {
+    "features.0.7": true
+   }
+  },
+  {
+   "stage": "full_finetune",
+   "epoch_in_stage": 22,
+   "global_epoch": 23,
+   "train_loss": 0.9027594924522098,
+   "train_images": 6514,
+   "tune": {
+    "loss": 0.3753542007844141,
+    "top1": 0.9496932515337423,
+    "top5": 0.9914110429447853
+   },
+   "epoch_seconds": 127.2,
+   "trainable_tensors": 452,
+   "device": "cuda",
+   "lr": [
+    0.00037673,
+    5.651e-05
+   ],
+   "pretrained_changed": {
+    "features.0.7": true
+   }
+  },
+  {
+   "stage": "full_finetune",
+   "epoch_in_stage": 23,
+   "global_epoch": 24,
+   "train_loss": 0.9006329432637699,
+   "train_images": 6514,
+   "tune": {
+    "loss": 0.374508449490085,
+    "top1": 0.9521472392638037,
+    "top5": 0.9914110429447853
+   },
+   "epoch_seconds": 129.0,
+   "trainable_tensors": 452,
+   "device": "cuda",
+   "lr": [
+    0.00029309,
+    4.396e-05
+   ],
+   "pretrained_changed": {
+    "features.0.7": true
+   }
+  }
+ ]
+}

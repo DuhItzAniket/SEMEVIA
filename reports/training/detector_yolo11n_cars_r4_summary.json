@@ -1,0 +1,27 @@
+{
+ "run": "yolo11n_cars_r4",
+ "hyper": {
+  "epochs": 60,
+  "imgsz": 640,
+  "batch": 32,
+  "patience": 15,
+  "cos_lr": true,
+  "close_mosaic": 10,
+  "seed": 20261107,
+  "deterministic": true,
+  "single_cls": true,
+  "plots": false,
+  "workers": 6,
+  "optimizer": "AdamW",
+  "lr0": 0.001,
+  "degrees": 0.0,
+  "fliplr": 0.5,
+  "mosaic": 1.0,
+  "scale": 0.5
+ },
+ "data": "C:/semevia/yolo_cars/data.yaml",
+ "start_weights_sha256": "0ebbc80d4a7680d14987a577cd21342b65ecfd94632bd9a8da63ae6417644ee1",
+ "wall_seconds": 3078.1,
+ "best": "C:\\semevia\\store\\runs\\detector\\yolo11n_cars_r4\\weights\\best.pt",
+ "best_sha256": "6b2179fa506871d78f61a46e8f6510bb37c1a2262c2697d8df420a78888553d0"
+}
