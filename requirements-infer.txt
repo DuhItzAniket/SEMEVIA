@@ -15,3 +15,8 @@ starlette==1.10.0
 uvicorn==0.54.0
 python-multipart==0.0.33
 PyYAML==6.0.3
+# r4: DINOv2 ViT-B/14 member (built from a fixed config; no hub access at runtime, HF_HUB_OFFLINE=1)
+transformers==4.57.1
+tokenizers==0.22.2
+safetensors==0.8.0
+huggingface-hub==0.36.2
