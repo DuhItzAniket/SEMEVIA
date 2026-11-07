@@ -4,7 +4,9 @@ Usage: python scripts/analyze_results.py --partition test      (P6, after the te
        python scripts/analyze_results.py --partition tune      (tooling check; development only)
 Reads the evaluator JSONL for the current bundle. For each selected failure it adds an
 annotation-crop diagnostic (same production head on the ground-truth crop) to separate
-localisation effects from classifier effects. Causes are written as hypotheses.
+localisation effects from classifier effects. Causes are written as hypotheses. Each failure also records the
+nearest-reference similarity of the runtime crop (r4) and whether the frozen reject rule (probability, plus the
+similarity threshold when the calibration has one) would have accepted the runtime answer.
 """
 from __future__ import annotations
 
@@ -53,8 +55,13 @@ def main() -> None:
     meta = json.loads((ROOT / "artifacts/class_metadata.json").read_text(encoding="utf-8"))
     classes = {c["class_id"]: c for c in meta["classes"]}
     pm, T = cal["production_mode"], cal["temperature"]
+    p_thr, s_thr = cal["reject"]["threshold"], cal["reject"].get("similarity_threshold")
     report = {"partition": args.partition, "bundle_id": bundle, "predictions_file": jl.name,
-              "production_mode": pm, "calibration_kind": cal["kind"]}
+              "production_mode": pm, "calibration_kind": cal["kind"],
+              "encoder_runtime": rc.get("encoder_runtime", "torch"),
+              "hybrid_head_runtime": rc.get("hybrid_head_runtime", "sklearn"),
+              "served_heads": rc.get("served_heads", {"deep": "deep", "hybrid": "hybrid"}),
+              "reject": {"threshold": p_thr, "similarity_threshold": s_thr}}
 
     if args.partition == "test":
         labels = {}
@@ -85,11 +92,14 @@ def main() -> None:
         p_or = softmax(z_or, T)[0]
         entry = {"rule": f["rule"], "image_key": r["image_key"], "true": classes[r["y"]]["name"],
                  "selected_box": r.get("sel_box"), "annotation_box": rec.box,
-                 "iou": iou(r["sel_box"], rec.box) if r.get("sel_box") else None, "detector_score": r.get("sel_score")}
+                 "iou": iou(r["sel_box"], rec.box) if r.get("sel_box") else None, "detector_score": r.get("sel_score"),
+                 "ref_sim": r.get("ref_sim")}
         if f"z_{pm}" in r:
             p = softmax(np.array([r[f"z_{pm}"]]), T)[0]
             top = sorted(range(196), key=lambda c: (-p[c], c))[:5]
             entry["runtime_top5"] = [(classes[c]["name"], round(float(p[c]), 4)) for c in top]
+            # same rule as scripts/evaluate.py
+            entry["accepted_by_frozen_reject"] = bool(p.max() >= p_thr and (s_thr is None or (r.get("ref_sim") or -1.0) >= s_thr))
         top_or = sorted(range(196), key=lambda c: (-p_or[c], c))[:5]
         entry["annotation_crop_top5"] = [(classes[c]["name"], round(float(p_or[c]), 4)) for c in top_or]
         entry["annotation_crop_correct"] = int(top_or[0]) == r["y"]

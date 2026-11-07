@@ -1,11 +1,14 @@
 """Per-image comparison of two end-to-end test runs from their saved prediction files (no model run).
 
 Usage: python scripts/compare_runs.py --a ft_ckpt_98b1fb55cc6e_5d755416fd --b <INT8 bundle> [--partition test]
+       python scripts/compare_runs.py --kind iteration --a <previous release bundle> --b <new release bundle>
 Joins the two JSONL files on image_key and, per mode, reports end-to-end top-1 of each run (box IoU >= 0.5 with the
 annotation and the right class), the paired difference with a bootstrap 95% CI (fixed seed), the exact McNemar test
-on images correct under only one run, top-1 answer agreement and the maximum logit difference. The deep and classical
-heads did not change between r3 and r3-int8, so their agreement is the run-to-run floor. Writes
-reports/int8_vs_fp32_<partition>_<b>.json.
+on images correct under only one run, top-1 answer agreement and the maximum logit difference. Modes whose logits are
+identical in both files (max_abs_logit_diff 0, listed in "unchanged_modes") are the run-to-run floor; which modes
+those are depends on the pair (for r4 vs r3-int8 only classical). It re-scores saved predictions only (no new use of
+the images). Writes reports/int8_vs_fp32_<partition>_<b>.json (--kind int8_vs_fp32, the default) or
+reports/compare_<partition>_<a>_vs_<b>.json (--kind iteration).
 """
 from __future__ import annotations
 
@@ -42,8 +45,10 @@ def mcnemar_exact(b: int, c: int) -> float:
 
 def main() -> None:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--a", required=True, help="reference bundle (r3 FP32)")
-    ap.add_argument("--b", required=True, help="compared bundle (r3-int8)")
+    ap.add_argument("--kind", choices=["int8_vs_fp32", "iteration"], default="int8_vs_fp32",
+                    help="int8_vs_fp32: same model, FP32 vs INT8 head; iteration: two model iterations")
+    ap.add_argument("--a", required=True, help="reference bundle (e.g. previous release)")
+    ap.add_argument("--b", required=True, help="compared bundle (e.g. new release)")
     ap.add_argument("--partition", default="test")
     ap.add_argument("--boot", type=int, default=2000)
     args = ap.parse_args()
@@ -56,10 +61,12 @@ def main() -> None:
     keys = [r.image_key for r in recs]
     if set(A) != set(keys) or set(B) != set(keys):
         raise SystemExit("prediction files do not both cover the whole partition")
-    boxes_same = all(A[k].get("sel_box") == B[k].get("sel_box") for k in keys)
+    box_same = {k: A[k].get("sel_box") == B[k].get("sel_box") for k in keys}
+    boxes_same = all(box_same.values())
     rng = np.random.default_rng(20261107)
     out = {"partition": args.partition, "a": {"bundle": args.a, "predictions_file": fa}, "b": {"bundle": args.b, "predictions_file": fb},
-           "selected_boxes_identical": boxes_same, "bootstrap": {"resamples": args.boot, "seed": 20261107}, "modes": {}}
+           "kind": args.kind, "selected_boxes_identical": boxes_same,
+           "selected_boxes_differ": int(sum(not v for v in box_same.values())), "bootstrap": {"resamples": args.boot, "seed": 20261107}, "modes": {}}
     for m in ("classical", "deep", "hybrid"):
         z = f"z_{m}"
         box = "prop_box" if m == "classical" else "sel_box"
@@ -79,12 +86,18 @@ def main() -> None:
         out["modes"][m] = {"n": len(keys), "a_top1": float(ca.mean()), "b_top1": float(cb.mean()), "diff": float(d.mean()),
                            "ci": [float(np.percentile(boots, 2.5)), float(np.percentile(boots, 97.5))],
                            "only_a": only_a, "only_b": only_b, "mcnemar_p": mcnemar_exact(only_a, only_b),
-                           "top1_agreement": agree, "max_abs_logit_diff": dmax, "scored_in_both": len(both)}
-    path = ROOT / "reports" / f"int8_vs_fp32_{args.partition}_{args.b}.json"
+                           "top1_agreement": agree, "max_abs_logit_diff": dmax, "scored_in_both": len(both),
+                           "only_b_with_same_box": int(sum(1 for k, a, b in zip(keys, ca, cb) if b and not a and box_same[k])),
+                           "only_a_with_same_box": int(sum(1 for k, a, b in zip(keys, ca, cb) if a and not b and box_same[k]))}
+    out["unchanged_modes"] = [m for m in ("classical", "deep", "hybrid") if out["modes"][m]["max_abs_logit_diff"] == 0.0]
+    name = (f"int8_vs_fp32_{args.partition}_{args.b}" if args.kind == "int8_vs_fp32"
+            else f"compare_{args.partition}_{args.a}_vs_{args.b}")
+    path = ROOT / "reports" / f"{name}.json"
     path.write_text(json.dumps(out, indent=1) + "\n", encoding="utf-8", newline="\n")
     print(json.dumps({m: {k: v for k, v in r.items() if k in ("a_top1", "b_top1", "diff", "ci", "only_a", "only_b", "mcnemar_p",
                                                                 "top1_agreement", "max_abs_logit_diff")}
-                      for m, r in out["modes"].items()}, indent=1), "boxes identical:", boxes_same)
+                      for m, r in out["modes"].items()}, indent=1), "boxes identical:", boxes_same,
+          "unchanged modes:", out["unchanged_modes"], "wrote", path.name)
 
 
 if __name__ == "__main__":

@@ -3,12 +3,16 @@
 Usage: python scripts/report_robustness.py --subset stress_tune
 Reads reports/e2e_<subset>_<condition>_<bundle>.json for every configured condition (all must
 exist for the same bundle and subset manifest) and writes reports/robustness_<subset>_<bundle>.json
-plus a Markdown table. Each condition is compared with the clean result on the same images.
+plus a Markdown table. Each condition is compared with the clean result on the same images. The training
+augmentations of the released network(s) that resemble the stress conditions (random downscaling, random erasing) are
+read from their configs/train_v*.yaml and recorded, with a note when present (gains there are partly in-distribution).
 """
 from __future__ import annotations
 
 import argparse
+import glob
 import json
+import re
 import sys
 from pathlib import Path
 
@@ -18,6 +22,20 @@ sys.path.insert(0, str(ROOT))
 import yaml  # noqa: E402
 
 MODES = ("classical", "deep", "hybrid")
+AUG_KEYS = ("downscale_p", "downscale_range", "erase_p", "erase_area")
+
+
+def training_augmentations() -> dict:
+    """{run_name: {augmentation: value}} for the training runs named in the release's backbone_status."""
+    rc = json.loads((ROOT / "artifacts/release_config.json").read_text(encoding="utf-8"))
+    runs = re.findall(r"\((\w+), (?:\d+ fine-tuning|tune top-1)", rc.get("backbone_status", ""))
+    aug = {}
+    for f in sorted(glob.glob(str(ROOT / "configs/train*.yaml"))):
+        c = yaml.safe_load(Path(f).read_text(encoding="utf-8")) or {}
+        if c.get("run_name") in runs:
+            a = c.get("augment") or {}
+            aug[c["run_name"]] = {k: a[k] for k in AUG_KEYS if k in a}
+    return aug
 
 
 def main() -> None:
@@ -53,6 +71,12 @@ def main() -> None:
            "note": "Synthetic, fixed conditions applied before detection (design choices, not a standard benchmark). "
                    "Artificial darkening is not real night imagery; downsampling is not distance.",
            "rows": rows}
+    aug = training_augmentations()
+    out["training_augmentations"] = aug
+    if any(aug.values()):
+        out["note"] += (" The released model was trained with random downscaling and random erasing "
+                        "(training_augmentations), which resemble the downsample and occlusion conditions; gains there "
+                        "are partly in-distribution.")
     name = f"robustness_{args.subset}_{bundle}"
     (ROOT / "reports" / f"{name}.json").write_text(json.dumps(out, indent=1) + "\n", encoding="utf-8", newline="\n")
     lines = [f"# Robustness on `{args.subset}` ({out['count']} images, bundle `{bundle}`)", "",

@@ -1,12 +1,15 @@
 """Standard Stanford Cars classification protocol on the frozen release: classify the annotated car.
 
-Usage: python scripts/evaluate_oracle.py --partition test --confirm-frozen
+Usage: python scripts/evaluate_oracle.py --partition test --confirm-frozen --preregistered "<NEXT.md heading>"
 
 Most published Stanford Cars results classify the image region given by the ground-truth box (no detector).
 SEMEVIA's headline metric is stricter (end to end: the runtime detector must find the car, IoU >= 0.5, and the
 class must be right), so this script adds the comparable number. It uses exactly the frozen bundle (same crop
 margin, encoder, heads) and refuses to run unless the release matches artifacts/production_freeze.json. Nothing is
-selected or tuned from this output. Writes reports/oracle_<partition>_<bundle>.json.
+selected or tuned from this output. A test run is also refused unless --preregistered names a NEXT.md decision
+record (heading text) that lists it, so the oracle never adds an undisclosed use of the test split. Works with a
+single backbone or the r4 ensemble (src.models.backbone.load_encoder via Predictor) and with either encoder runtime.
+Writes reports/oracle_<partition>_<bundle>.json.
 """
 from __future__ import annotations
 
@@ -38,6 +41,8 @@ def main() -> None:
     ap.add_argument("--confirm-frozen", action="store_true")
     ap.add_argument("--data-root", default=os.environ.get("SEMEVIA_DATA_ROOT"))
     ap.add_argument("--batch", type=int, default=32)
+    ap.add_argument("--preregistered", default=None,
+                    help="NEXT.md decision-record heading that lists this oracle test run (required for --partition test)")
     args = ap.parse_args()
     manifest = load_manifest()
     if verify(manifest):
@@ -53,6 +58,12 @@ def main() -> None:
             raise SystemExit("current model files differ from the frozen pipeline; refusing to touch held-out data")
         if args.partition == "test" and not args.confirm_frozen:
             raise SystemExit("the test partition needs --confirm-frozen")
+        if args.partition == "test":
+            nxt = ROOT / "NEXT.md"
+            text = nxt.read_text(encoding="utf-8") if nxt.exists() else ""
+            if not args.preregistered or args.preregistered not in text:
+                raise SystemExit("oracle test run is not in a decision record; add it to NEXT.md before running "
+                                 "(and pass its heading as --preregistered), or do not run")
     from src.models.inference import CropInput, Predictor
     from src.vision.features import extract_classical
 
@@ -83,6 +94,10 @@ def main() -> None:
                 print(f"  {s + len(cins)}/{len(recs)}", flush=True)
     out = {"protocol": "standard Stanford Cars classification: ground-truth box crop (margin %.2f), no detector" % margin,
            "partition": args.partition, "bundle_id": manifest["bundle_id"], "encoder_input_size": pred.input_size,
+           "encoder_input_sizes": [int(v) for v in pred.sizes], "members": rc.get("members"),
+           "encoder_runtime": pred.encoder_runtime, "hybrid_head_runtime": pred.head_runtime.get("hybrid", "sklearn"),
+           "served_heads": rc.get("served_heads", {"deep": "deep", "hybrid": "hybrid"}),
+           "preregistered_in": args.preregistered,
            "population": {"count": len(recs), "manifest_sha256": part["sha256"]}, "modes": {},
            "note": "Comparable to published classification results; SEMEVIA's headline metric is the stricter "
                    "end-to-end top-1 in reports/e2e_<partition>_<bundle>.json.",

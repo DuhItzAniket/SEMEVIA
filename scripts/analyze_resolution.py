@@ -1,13 +1,15 @@
 """Accuracy by native vehicle size and by natural occlusion, from saved test predictions (no model run).
 
-Usage: python scripts/analyze_resolution.py
-Reads the evaluator JSONL already written for the released bundle, so the test split is not used again.
+Usage: python scripts/analyze_resolution.py [--bundle <bundle id>]
+Reads the evaluator JSONL already written for the released bundle (or for --bundle, e.g. the previous iteration, to
+regenerate its table the same way), so the test split is not used again.
 Bins are fixed here, before looking at results: the annotated box width in the original image's pixels.
 Natural occlusion uses the labelled sample in reports/viewpoint_labels.csv (small; descriptive only).
 Writes reports/resolution_test_<bundle>.json.
 """
 from __future__ import annotations
 
+import argparse
 import csv
 import json
 import sys
@@ -22,11 +24,14 @@ from src.models.cache_io import store_dir  # noqa: E402
 from src.release import load_manifest  # noqa: E402
 
 WIDTH_BINS = [(0, 150, "under 150 px"), (150, 300, "150-299 px"), (300, 500, "300-499 px"), (500, 10 ** 9, "500 px and over")]
-MODES = ("deep", "hybrid")   # both use the YOLO box; classical uses its own contour box and is reported in section 2
+MODES = ("deep", "hybrid")   # both use the runtime detector's selected box; classical uses its own contour box and is reported in section 2
 
 
 def main() -> None:
-    bundle = load_manifest()["bundle_id"]
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--bundle", default=None, help="bundle id whose saved test predictions to read (default: the release)")
+    args = ap.parse_args()
+    bundle = args.bundle or load_manifest()["bundle_id"]
     idx = json.loads((ROOT / "artifacts/manifests/manifest_index.json").read_text(encoding="utf-8"))
     part = idx["partitions"]["test"]
     pred_dir = store_dir() / "predictions"
