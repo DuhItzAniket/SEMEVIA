@@ -48,29 +48,45 @@ def bundle():
 
 
 def main() -> None:
+    import argparse
+
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--from-container", action="store_true",
+                    help="resume after a completed freeze/final calibration/promote (skips steps 1-3; never repeats them)")
+    args = ap.parse_args()
     c = json.loads(Path("C:/semevia/r4_stage_c_result.json").read_text(encoding="utf-8"))
     b = json.loads(Path("C:/semevia/r4_stage_b_result.json").read_text(encoding="utf-8"))
     if not (c.get("rule_2_passed") and c.get("rule_3_passed") and b.get("release_rule_1_passed")):
         raise SystemExit("=== STOP: release rules not all passed; r4 is not frozen or tested")
     rule = b["selection"]
     B = bundle()
-    run("freeze", ["scripts/freeze.py", "--mode", rule["production_mode"], "--negatives",
+    if args.from_container:
+        fz0 = json.loads((ROOT / "artifacts/production_freeze.json").read_text(encoding="utf-8"))
+        cal0 = json.loads((ROOT / "artifacts/calibration_final.json").read_text(encoding="utf-8"))
+        if not (cal0.get("kind") == "final" and cal0.get("model_fingerprint") == fz0["model_fingerprint"]
+                and fz0["backbone"] == b["tag"]):
+            raise SystemExit("=== STOP: --from-container needs the r4 freeze and its final calibration in place")
+        R["resumed_from_container"] = True
+    else:
+      run("freeze", ["scripts/freeze.py", "--mode", rule["production_mode"], "--negatives",
                    f"reports/negatives_tune_{B}.json", "--open-set"])
-    run("evaluate_calibration", ["scripts/evaluate.py", "--partition", "calibration", "--resume", "--threads", "12"])
-    run("calibrate_final", ["scripts/calibrate.py", "--final"])
+      run("evaluate_calibration", ["scripts/evaluate.py", "--partition", "calibration", "--resume", "--threads", "12"])
+      run("calibrate_final", ["scripts/calibrate.py", "--final"])
     promote = ["scripts/promote_bundle.py", "--backbone", "C:/semevia/store/ensembles/ens_r4.pth",
                "--deep-artifact", rule["served_heads"]["deep"], "--hybrid-artifact", rule["served_heads"]["hybrid"],
                "--calibration", "artifacts/calibration_final.json", "--detector-variant", rule["detector"],
                "--hybrid-head", b["hybrid_head_runtime"], "--encoder-runtime", b["encoder_runtime"]]
     if rule["detector"] != "A":
         promote += ["--ft-detector", "C:/semevia/store/runs/detector/yolo11n_cars_r4/weights/best.pt"]
-    run("promote_final", promote)
+    if not args.from_container:
+        run("promote_final", promote)
     run("verify", ["-m", "src.release", "verify"])
     R["final_bundle"] = bundle()
     save()
 
     env = dict(os.environ, SEMEVIA_PORT="8000", SEMEVIA_TORCH_THREADS="2")
-    run("container_reload", COMPOSE + ["up", "-d", "--force-recreate"], py=False, env=env)
+    # the image bakes in artifacts/*.json (manifest, release config, calibration): rebuild so it serves the final bundle
+    run("container_rebuild_reload", COMPOSE + ["up", "-d", "--build", "--force-recreate"], py=False, env=env)
     fz = json.loads((ROOT / "artifacts/production_freeze.json").read_text(encoding="utf-8"))
     ready, t0 = None, time.time()
     while time.time() - t0 < 900:
