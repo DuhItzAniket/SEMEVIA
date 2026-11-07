@@ -160,3 +160,12 @@ def test_pooled_hybrid_head_on_full_rows():
     z = canonical_logits(pooled_head(wb, [1.0, 2.0], dims, cp, 0.1), X)
     deep = canonical_logits(pooled_head(wb, [1.0, 2.0], dims), X)
     np.testing.assert_allclose(z, deep + 0.1 * canonical_logits(cp, hc), atol=1e-9)
+
+
+def test_pooled_head_slices_transform_for_the_int8_path():
+    rng = np.random.RandomState(9)
+    dims = [3, 4]
+    head = pooled_head([(rng.randn(196, d), rng.randn(196)) for d in dims], [1.0, 1.0], dims)
+    X = rng.randn(5, sum(dims) + 1816)
+    F = head[:-1].transform(X)              # used by the INT8 runtime and scripts/optimize_head.py
+    np.testing.assert_allclose(F @ head[-1].coef_.T + head[-1].intercept_, canonical_logits(head, X), atol=1e-10)

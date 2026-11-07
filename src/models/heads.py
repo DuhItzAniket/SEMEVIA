@@ -104,6 +104,9 @@ class PoolFeatures(BaseEstimator, TransformerMixin):
     def fit(self, X, y=None):
         return self
 
+    def __sklearn_is_fitted__(self) -> bool:
+        return True          # a fixed map: nothing to learn (lets Pipeline slices such as head[:-1] transform)
+
     def transform(self, X):
         X = np.asarray(X, dtype=np.float64)
         parts = [X[:, : self.n_learned]]
