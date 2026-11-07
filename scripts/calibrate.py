@@ -99,7 +99,7 @@ def main() -> None:
 def final_calibration() -> None:
     from src.data.manifest import read_manifest
     from src.passport.calibration import (check_rows_runtime, check_runtime_matches, final_conformal_scores,
-                                          freeze_head_runtime, model_fingerprint)
+                                          freeze_head_runtime, model_fingerprint, record_open_set)
     from src.release import load_manifest, recognition_config, sha256_file, verify
 
     manifest = load_manifest()
@@ -111,7 +111,7 @@ def final_calibration() -> None:
     fz = json.loads(fz_path.read_text(encoding="utf-8"))
     check_runtime_matches(recognition_config(), fz)
     head_rt = freeze_head_runtime(fz)
-    if model_fingerprint(manifest, fz["production_mode"], fz["encoder_runtime"], head_rt) != fz["model_fingerprint"]:
+    if model_fingerprint(manifest, fz["production_mode"], fz["encoder_runtime"], head_rt, record_open_set(fz)) != fz["model_fingerprint"]:
         raise SystemExit("the current bundle's model files differ from the frozen pipeline; re-freeze")
     idx = json.loads((ROOT / "artifacts/manifests/manifest_index.json").read_text(encoding="utf-8"))
     part = idx["partitions"]["calibration"]

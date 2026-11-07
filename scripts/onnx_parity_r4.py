@@ -55,6 +55,12 @@ def main() -> None:
     recs = read_manifest(ROOT / "artifacts/manifests" / idx["partitions"]["tune"]["file"])
     margin = yaml.safe_load((ROOT / "configs/features.yaml").read_text(encoding="utf-8"))["crops"]["margin"]
     rep = json.loads((ROOT / args.heads_report).read_text(encoding="utf-8"))
+    if rep["backbone"] != tag:
+        raise SystemExit(f"heads report is for {rep['backbone']}, not this backbone {tag}")
+    for h in args.heads:
+        if hashlib.sha256((store_dir() / rep["artifacts"][h]["path"].replace("\\", "/")).read_bytes()).hexdigest() \
+                != rep["artifacts"][h]["sha256"]:
+            raise SystemExit(f"head {h} does not match its report hash")
     heads = {h: joblib.load(store_dir() / rep["artifacts"][h]["path"].replace("\\", "/")) for h in args.heads}
     kc, _, Hc, _ = load_cache(cache_meta("classical", "tune", "annotation", idx))
     if [str(k) for k in kc] != [r.image_key for r in recs]:

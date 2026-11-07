@@ -188,6 +188,8 @@ class Encoder:
 
     def __init__(self, members: list, names: list[str] | None = None):
         self.members = [(m.eval(), int(s)) for m, s in members]
+        for m, _ in self.members:              # inference only (Grad-CAM differentiates activations, not weights)
+            m.requires_grad_(False)
         self.names = names or [getattr(m, "arch", "efficientnet_b0") for m, _ in self.members]
         self.device = torch.device("cpu")
 

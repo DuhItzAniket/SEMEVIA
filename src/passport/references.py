@@ -100,10 +100,25 @@ def reference_version(rc: dict, pred) -> str:
     return f"{rc.get('feature_name', 'effb0_pool1280')}_{rc['backbone_tag']}|{prep}|{rc['precision']}"
 
 
-def load_for(rc: dict, pred, root: Path) -> dict | None:
-    """The release's reference index when present and built for this encoder; None otherwise."""
+def load_for(rc: dict, pred, root: Path, required: bool = False) -> dict | None:
+    """The release's reference index when it is in the release manifest with a matching checksum and was built for
+    this encoder; None otherwise. required=True (a frozen similarity threshold exists) raises instead of None."""
+    import hashlib
+
     ref = rc.get("reference_index")
+    why = None
     if not ref or not (Path(root) / ref).is_file():
-        return None
-    idx = load_index(Path(root) / ref)
-    return idx if idx["embedding_version"] == reference_version(rc, pred) else None
+        why = "reference index file missing"
+    else:
+        man = json.loads((Path(root) / "artifacts" / "release_manifest.json").read_text(encoding="utf-8"))
+        entry = next((a for a in man["assets"] if a["path"] == ref), None)
+        if entry is None or hashlib.sha256((Path(root) / ref).read_bytes()).hexdigest() != entry["sha256"]:
+            why = "reference index not in the release manifest or checksum mismatch"
+        else:
+            idx = load_index(Path(root) / ref)
+            if idx["embedding_version"] == reference_version(rc, pred):
+                return idx
+            why = "reference index built for a different encoder"
+    if required:
+        raise SystemExit(f"the frozen open-set rule needs the reference index: {why}")
+    return None

@@ -116,6 +116,10 @@ def main() -> None:
                   f"epoch(s), best tune top-1 {state['best_ft_top1']:.4f})")
         bb_dst = release / f"backbone_{tag}.pth"
         payload = {"model": ck["model"], "source_checkpoint_sha256": sha(ck_path), "run_name": ck["config"]["run_name"]}
+        arch = ck["config"].get("backbone", "efficientnet_b0")
+        if arch != "efficientnet_b0":            # B0 payloads stay byte-identical to r1-r3
+            payload["arch"] = arch
+            ens_extra = {"feature_name": f"{arch}_pool{_DIMS[arch]}", "members": [arch]}
         if ck["config"].get("input_size", 224) != 224:   # 224 bundles stay byte-identical to earlier releases
             payload["input_size"] = int(ck["config"]["input_size"])
         torch.save(payload, bb_dst)
@@ -127,11 +131,12 @@ def main() -> None:
                     "optional": True, **bb_entry})
 
     # --- optional fine-tuned detector (r4 candidates B and C); configs/runtime.yaml decides how it is used
+    pending_copies = []
     if args.ft_detector:
         det_dst = release / "yolo11n_cars_r4.pt"
-        shutil.copyfile(args.ft_detector, det_dst)
-        entries.append({"name": det_dst.name, "path": det_dst.relative_to(ROOT).as_posix(), "sha256": sha(det_dst),
-                        "bytes": det_dst.stat().st_size, "url": None, "optional": False,
+        pending_copies.append((Path(args.ft_detector), det_dst))      # copied only after every check has passed
+        entries.append({"name": det_dst.name, "path": det_dst.relative_to(ROOT).as_posix(), "sha256": sha(Path(args.ft_detector)),
+                        "bytes": Path(args.ft_detector).stat().st_size, "url": None, "optional": False,
                         "source": "scripts/train_detector.py (YOLO11n fine-tuned on train-split Stanford Cars boxes; AGPL-3.0 "
                                   "Ultralytics weights)", "source_sha256": sha(Path(args.ft_detector))})
 
@@ -218,6 +223,21 @@ def main() -> None:
                     del e[k]
     manifest["assets"] = keep + entries
     ids = [a["sha256"] for a in manifest["assets"]] + (["hybrid_head_runtime=onnx_int8"] if args.hybrid_head == "onnx_int8" else [])
+    # r4: the encoder runtime and detector variant change predictions without changing the asset list, so they are
+    # part of the bundle id (and therefore of every prediction file name) when they differ from r1-r3.
+    from src.passport.calibration import detector_descriptor
+
+    enc_rt = args.encoder_runtime or rc.get("encoder_runtime", "torch")
+    if enc_rt != "torch":
+        if not any(e["path"] == rc["onnx_encoder"] for e in entries):
+            raise SystemExit(f"encoder runtime {enc_rt} needs the parity-checked ONNX encoder in this bundle; nothing written")
+        ids.append(f"encoder_runtime={enc_rt}")
+    if detector_descriptor() is not None:
+        ids.append("detector=" + json.dumps(detector_descriptor(), sort_keys=True))
+        used = {detector_descriptor()["weights"], detector_descriptor()["refine"]} - {None, "yolo11n.pt"}
+        missing = used - {a["name"] for a in keep + entries}
+        if missing:
+            raise SystemExit(f"configs/runtime.yaml uses {sorted(missing)} but it is not in this bundle (pass --ft-detector)")
     manifest["bundle_id"] = f"{prefix}_{tag}_" + hashlib.sha256(json.dumps(ids).encode()).hexdigest()[:10]
     manifest["note"] = (f"{'Development' if prefix == 'dev' else 'Fine-tuned'} bundle: YOLO11n detector + {status} + "
                         f"classical/deep/hybrid heads + {cal.get('kind')} calibration.")
@@ -226,8 +246,10 @@ def main() -> None:
 
         if args.hybrid_head == "onnx_int8" and cal.get("head_int8_sha256") != built["sha256"]:
             raise SystemExit("final calibration was made with a different INT8 head file; nothing written")
+        from src.passport.calibration import record_open_set
+
         if model_fingerprint(manifest, cal["production_mode"], args.encoder_runtime or rc.get("encoder_runtime", "torch"),
-                             args.hybrid_head) != cal["model_fingerprint"]:
+                             args.hybrid_head, record_open_set(cal)) != cal["model_fingerprint"]:
             raise SystemExit("final calibration does not match this bundle's model files; nothing written")
     release_cfg ={"bundle_id": manifest["bundle_id"], "backbone": bb_rel, "backbone_tag": tag, "backbone_status": status,
                    "calibration": cal_rel, "calibration_kind": cal.get("kind"), "precision": rc["precision"]}
@@ -238,6 +260,10 @@ def main() -> None:
         release_cfg["served_heads"] = {"deep": args.deep_artifact, "hybrid": args.hybrid_artifact}
     if args.hybrid_head != "sklearn":
         release_cfg["hybrid_head_runtime"] = args.hybrid_head
+    for src_p, dst_p in pending_copies:
+        tmp_p = dst_p.with_suffix(dst_p.suffix + ".tmp")
+        shutil.copyfile(src_p, tmp_p)
+        tmp_p.replace(dst_p)
     # Write both files only after every check has passed, each through a temporary file.
     for path, obj in ((mpath, manifest), (ROOT / "artifacts/release_config.json", release_cfg)):
         tmp = path.with_suffix(".json.tmp")

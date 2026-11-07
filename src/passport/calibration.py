@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+from pathlib import Path
 
 import numpy as np
 from scipy.optimize import minimize_scalar
@@ -69,9 +70,29 @@ def final_conformal_scores(rows: list[dict], zkey: str, T: float, n_classes: int
     return s, failures
 
 
-def model_fingerprint(manifest: dict, production_mode: str, encoder_runtime: str, head_runtime: str = "sklearn") -> str:
+def detector_descriptor() -> dict | None:
+    """The detector variant configured in configs/runtime.yaml (r4 candidates B/C), or None for the r1-r3 setup
+    (stock yolo11n.pt, COCO vehicle classes, no box refiner), which keeps older fingerprints unchanged."""
+    import yaml
+
+    root = Path(__file__).resolve().parents[2]
+    d = yaml.safe_load((root / "configs" / "runtime.yaml").read_text(encoding="utf-8"))["detector"]
+    desc = {"weights": Path(d["weights"]).name, "refine": Path(d["refine_weights"]).name if d.get("refine_weights") else None,
+            "classes": sorted(int(k) for k in d["vehicle_coco_classes"])}
+    return None if desc == {"weights": "yolo11n.pt", "refine": None, "classes": [2, 5, 7]} else desc
+
+
+def record_open_set(rec: dict | None) -> bool:
+    """True when a freeze or calibration record carries the r4 similarity reject rule."""
+    return bool(rec) and (rec.get("reject") or {}).get("similarity_threshold") is not None
+
+
+def model_fingerprint(manifest: dict, production_mode: str, encoder_runtime: str, head_runtime: str = "sklearn",
+                      open_set: bool = False) -> str:
     """Hash of every asset that changes predictions (detector, backbone, heads, ONNX encoder if used, INT8 hybrid
-    head if used). With the default sklearn head the payload is exactly the earlier one, so older freezes verify."""
+    head if used). With the default sklearn head the payload is exactly the earlier one, so older freezes verify.
+    r4 additions, present only when used: the detector variant (configs/runtime.yaml) and, with the open-set rule,
+    the reference index that decides acceptance."""
     from src.models.head_onnx import INT8_NAME, RUNTIMES
 
     if head_runtime not in RUNTIMES:
@@ -86,6 +107,14 @@ def model_fingerprint(manifest: dict, production_mode: str, encoder_runtime: str
             raise ValueError(f"head runtime {head_runtime} needs exactly one {INT8_NAME} asset in the manifest")
         payload = {"assets": sorted(keep + int8), "mode": production_mode, "runtime": encoder_runtime,
                    "head_runtime": head_runtime}
+    det = detector_descriptor()
+    if det is not None:
+        payload["detector"] = det
+    if open_set:
+        ref = [(a["name"], a["sha256"]) for a in manifest["assets"] if a["name"] == "reference_index.npz"]
+        if len(ref) != 1:
+            raise ValueError("the open-set rule needs exactly one reference_index.npz asset in the manifest")
+        payload["reference_index"] = ref[0]
     return hashlib.sha256(json.dumps(payload).encode()).hexdigest()
 
 

@@ -55,6 +55,9 @@ def _learned_cache(recs, data_root: Path, margin: float, backbone: str, batch: i
     from src.models.backbone import load_encoder
 
     torch.set_num_threads(4)
+    if device == "cuda":       # strict FP32 (no TF32), so CUDA caches match the CPU runtime as closely as possible
+        torch.backends.cudnn.allow_tf32 = False
+        torch.backends.cuda.matmul.allow_tf32 = False
     enc = load_encoder(backbone).to(device)
     print(f"  encoder input sizes {enc.sizes} on {device}", flush=True)
 

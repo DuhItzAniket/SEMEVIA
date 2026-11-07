@@ -2,11 +2,14 @@
 
 The deep and hybrid heads are affine in the learned embedding (standardise -> linear, or log-linear pooling), so
 the gradient of the class logit with respect to the embedding is exact and constant: g = dz_c / de. For each
-member network, the surrogate g_k . e_k is back-propagated to that member's last spatial feature map (CNN) or last
-token layer (ViT), giving Grad-CAM weights alpha = mean spatial gradient per channel and cam = ReLU(sum_c alpha_c
-A_c). Member maps are resized to the crop, scaled to [0, 1] and averaged with weights equal to each member's share of
-|g . e|, so the map reflects the class score the user actually sees. Hand-crafted features are treated as
-constants (they have no spatial gradient); the Evidence Challenge measures their effect causally instead.
+member network, the surrogate g_k . e_k is back-propagated to that member's last spatial feature map (CNN), or to
+the token map entering its last transformer block (ViT, so both the CLS half and the patch-mean half of the
+embedding are mapped), giving Grad-CAM weights alpha = mean spatial gradient per channel and
+cam = ReLU(sum_c alpha_c A_c). Gradients are taken only with respect to that map (never the weights). Member maps
+are resized to the crop, scaled to [0, 1] and averaged with weights equal to each member's share of the positive
+evidence g_k . (e_k - c_k) (c = the head's centring vector), so the map reflects the class score the user sees.
+Hand-crafted features are treated as constants (they have no spatial gradient); the Evidence Challenge measures
+their effect causally instead.
 """
 from __future__ import annotations
 
@@ -15,72 +18,81 @@ import torch
 from PIL import Image
 
 
-def learned_gradient(head, n_learned: int, class_id: int) -> np.ndarray:
-    """d logit[class_id] / d (raw learned embedding), exact for the affine SEMEVIA heads."""
+def learned_gradient(head, n_learned: int, class_id: int, with_center: bool = False):
+    """d logit[class_id] / d (raw learned embedding), exact for the affine SEMEVIA heads. With with_center, also
+    the centring vector c such that the learned branch contributes g . (e - c) to the logit."""
     from src.models.heads import FusionFeatures, PoolFeatures
 
     fuse, lin = head[0], head[-1]
     row = int(np.where(np.asarray(lin.classes_) == class_id)[0][0])
     w = np.asarray(lin.coef_[row], dtype=np.float64)
     if isinstance(fuse, PoolFeatures):
-        return w[:n_learned].copy()
-    if isinstance(fuse, FusionFeatures) and fuse.use_learned:
-        return w[:n_learned] / fuse.learned_scaler_.scale_
-    raise ValueError("head has no learned branch")
+        g, c = w[:n_learned].copy(), np.zeros(n_learned)
+    elif isinstance(fuse, FusionFeatures) and fuse.use_learned:
+        g, c = w[:n_learned] / fuse.learned_scaler_.scale_, fuse.learned_scaler_.mean_.astype(np.float64)
+    else:
+        raise ValueError("head has no learned branch")
+    return (g, c) if with_center else g
 
 
-def _member_cam(net, x: torch.Tensor, g: torch.Tensor) -> tuple[np.ndarray, float]:
-    """(cam HxW in [0,1], contribution |g . e|) for one member network and its slice g of the head gradient."""
+def _member_cam(net, x: torch.Tensor, g: torch.Tensor, c: torch.Tensor) -> tuple[np.ndarray, float]:
+    """(cam HxW in [0,1], signed contribution g . (e - c)) for one member and its slice of the head gradient."""
     arch = getattr(net, "arch", "efficientnet_b0")
-    with torch.enable_grad():
-        if arch == "dinov2_vitb14":
-            h = net.features.vit(pixel_values=x).last_hidden_state
-            h.retain_grad()
+    if arch == "dinov2_vitb14":
+        vit = net.features.vit
+        with torch.no_grad():
+            H = vit(pixel_values=x, output_hidden_states=True).hidden_states[-2]   # input of the last block
+        H = H.detach().requires_grad_(True)
+        with torch.enable_grad():
+            o = vit.encoder.layer[-1](H)
+            o = o[0] if isinstance(o, (tuple, list)) else o
+            h = vit.layernorm(o)
             e = torch.cat([h[:, 0], h[:, 1:].mean(1)], dim=1)
-            s = (e[0] * g).sum()
-            s.backward()
-            tok, gr = h[0, 1:].detach(), h.grad[0, 1:]
-            alpha = gr.mean(0)
-            cam = torch.relu((tok * alpha).sum(1))
-            side = int(round(cam.numel() ** 0.5))
-            cam = cam.reshape(side, side)
-        else:
-            if arch == "efficientnet_b0":
-                A = net.features(x)
-                rest = lambda a: net.avgpool(a).flatten(1)          # noqa: E731
-            else:
-                A = net.features[0](x)
-                rest = lambda a: net.features[1:](a)                # noqa: E731
-            A.retain_grad()
-            e = rest(A)
-            s = (e[0] * g).sum()
-            s.backward()
-            alpha = A.grad[0].mean((1, 2))
-            cam = torch.relu((A[0].detach() * alpha[:, None, None]).sum(0))
+            s = ((e[0] - c) * g).sum()
+            (gr,) = torch.autograd.grad(s, H)
+        tok, gr = H[0, 1:].detach(), gr[0, 1:]
+        cam = torch.relu((tok * gr.mean(0)).sum(1))
+        side = int(round(cam.numel() ** 0.5))
+        cam = cam.reshape(side, side)
+    else:
+        with torch.no_grad():
+            A = net.features(x) if arch == "efficientnet_b0" else net.features[0](x)
+        A = A.detach().requires_grad_(True)
+        with torch.enable_grad():
+            e = net.avgpool(A).flatten(1) if arch == "efficientnet_b0" else net.features[1:](A)
+            s = ((e[0] - c) * g).sum()
+            (gr,) = torch.autograd.grad(s, A)
+        cam = torch.relu((A[0].detach() * gr[0].mean((1, 2))[:, None, None]).sum(0))
     cam = cam.float().numpy()
     if cam.max() > 0:
         cam = cam / cam.max()
-    return cam, float(abs(s.item()))
+    return cam, float(s.item())
 
 
-def gradcam(encoder, crop: np.ndarray, g_full: np.ndarray) -> dict:
-    """Combined map (crop-sized float array in [0, 1]) plus each member's share of the class score."""
+def gradcam(encoder, crop: np.ndarray, g_full: np.ndarray, center: np.ndarray | None = None) -> dict:
+    """Combined map (crop-sized float array in [0, 1]) plus each member's share of the positive class evidence."""
     xs = encoder.inputs([crop])
     h, w = crop.shape[:2]
-    maps, weights, off = [], [], 0
-    for (net, _), x, d, name in zip(encoder.members, xs, encoder.dims, encoder.names):
+    center = np.zeros_like(g_full) if center is None else center
+    maps, contribs, off = [], [], 0
+    for (net, _), x, d in zip(encoder.members, xs, encoder.dims):
         g = torch.from_numpy(g_full[off:off + d].astype(np.float32))
+        c = torch.from_numpy(center[off:off + d].astype(np.float32))
         off += d
-        net.zero_grad(set_to_none=True)
-        cam, contrib = _member_cam(net, x.clone(), g)
+        cam, contrib = _member_cam(net, x.to(next(net.parameters()).device), g, c)
         big = np.asarray(Image.fromarray((cam * 255).astype(np.uint8)).resize((w, h), Image.BILINEAR), np.float32) / 255
         maps.append(big)
-        weights.append(contrib)
-    wsum = sum(weights) or 1.0
-    combo = sum(m * (wt / wsum) for m, wt in zip(maps, weights))
+        contribs.append(contrib)
+    pos = [max(v, 0.0) for v in contribs]
+    wsum = sum(pos)
+    weights = [v / wsum for v in pos] if wsum > 0 else [1.0 / len(pos)] * len(pos)
+    combo = sum(m * wt for m, wt in zip(maps, weights))
     if combo.max() > 0:
         combo = combo / combo.max()
-    return {"map": combo, "members": [{"arch": n, "share": round(wt / wsum, 3)} for n, wt in zip(encoder.names, weights)]}
+    return {"map": combo,
+            "members": [{"arch": n, "share": round(wt, 3), "contribution": round(v, 4)}
+                        for n, wt, v in zip(encoder.names, weights, contribs)],
+            "share_definition": "share of positive evidence g.(e - c) for the shown class, per member network"}
 
 
 def _turbo(v: np.ndarray) -> np.ndarray:

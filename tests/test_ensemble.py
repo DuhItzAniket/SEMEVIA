@@ -77,3 +77,20 @@ def test_multi_arch_forward_shapes():
         m = build_model(196, pretrained=False, arch=arch).eval()
         f, z = embed_and_logits(m, torch.zeros(1, 3, size, size))
         assert f.shape == (1, EMBED_DIMS[arch]) and z.shape == (1, 196)
+
+
+def test_gradcam_uses_activation_gradients_only_and_matches_affine_head(ensemble):
+    from src.passport.gradcam import gradcam
+
+    path, _ = ensemble
+    enc = load_encoder(path)
+    crop = (np.random.RandomState(3).rand(40, 70, 3) * 255).astype(np.uint8)
+    g = np.random.RandomState(4).randn(sum(enc.dims))
+    out = gradcam(enc, crop, g, np.zeros_like(g))
+    assert out["map"].shape == (40, 70) and 0 <= out["map"].min() and out["map"].max() <= 1
+    e = enc.embed([crop])[0]
+    off = 0
+    for mem, d in zip(out["members"], enc.dims):     # signed contribution equals g_k . e_k
+        assert abs(mem["contribution"] - float(g[off:off + d] @ e[off:off + d])) < 1e-2 * (1 + abs(mem["contribution"]))
+        off += d
+    assert all(p.grad is None and not p.requires_grad for m, _ in enc.members for p in m.parameters())

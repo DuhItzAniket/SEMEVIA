@@ -44,11 +44,12 @@ def main() -> None:
         raise SystemExit("release assets do not verify")
     rc = recognition_config()
     if args.partition in ("calibration", "test"):
-        from src.passport.calibration import check_runtime_matches, freeze_head_runtime, model_fingerprint
+        from src.passport.calibration import check_runtime_matches, freeze_head_runtime, model_fingerprint, record_open_set
 
         fz = json.loads((ROOT / "artifacts/production_freeze.json").read_text(encoding="utf-8"))
         check_runtime_matches(rc, fz)
-        if model_fingerprint(manifest, fz["production_mode"], fz["encoder_runtime"], freeze_head_runtime(fz)) != fz["model_fingerprint"]:
+        if model_fingerprint(manifest, fz["production_mode"], fz["encoder_runtime"], freeze_head_runtime(fz),
+                             record_open_set(fz)) != fz["model_fingerprint"]:
             raise SystemExit("current model files differ from the frozen pipeline; refusing to touch held-out data")
         if args.partition == "test" and not args.confirm_frozen:
             raise SystemExit("the test partition needs --confirm-frozen")

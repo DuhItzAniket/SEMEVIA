@@ -97,12 +97,23 @@ def main() -> None:
     idx = json.loads((ROOT / "artifacts/manifests/manifest_index.json").read_text(encoding="utf-8"))
     part = idx["partitions"]["tune"]
     recs = read_manifest(ROOT / "artifacts/manifests" / part["file"])
-    cache = store_dir() / "predictions" / f"select_r4_tune_{tag}_{sha(args.ft_detector)[:10]}_{args.device}.jsonl"
+    # The resume cache is keyed on everything that changes a row: heads (by sha), both detectors, encoder device and
+    # the detector/crop/upload settings. Rows from any other setup live in another file and are never mixed.
+    stamp = hashlib.sha256(json.dumps({"heads": {n: hrep["artifacts"][n]["sha256"] for n in names},
+                                       "coco": sha(ROOT / d["weights"]), "ft": sha(args.ft_detector),
+                                       "device": args.device, "detector": d, "thr": thr, "margin": margin,
+                                       "upload": rt["upload"]}, sort_keys=True).encode()).hexdigest()[:12]
+    cache = store_dir() / "predictions" / f"select_r4_tune_{tag}_{stamp}.jsonl"
     done = {}
     if cache.exists():
-        for line in cache.read_text(encoding="utf-8").splitlines():
+        raw = cache.read_bytes()
+        good = raw[: raw.rfind(b"\n") + 1]                 # drop a final line cut off by a killed run
+        if len(good) != len(raw):
+            cache.write_bytes(good)
+        for line in good.decode("utf-8").splitlines():
             r = json.loads(line)
-            done[r["image_key"]] = r
+            if all(n in t for t in r["top5"].values() for n in names):
+                done[r["image_key"]] = r
     t0 = time.time()
 
     def score_box(rgb, box):
@@ -174,13 +185,18 @@ def main() -> None:
     row = matrix[det_choice]
     hyb = [n for n in names if n == "hybrid" or n.startswith("hybrid_pool")]
     dep = [n for n in names if n in ("deep", "deep_pool")]
-    best_h = max(hyb, key=lambda n: (row[n]["numerator"], family(n) == "i"))
-    best_d = max(dep, key=lambda n: (row[n]["numerator"], family(n) == "i"))
+    if not hyb or not dep:
+        raise SystemExit("the heads report needs at least one hybrid and one deep candidate")
+    best_h = max(hyb, key=lambda n: (row[n]["numerator"], family(n) == "i", -hyb.index(n)))
+    best_d = max(dep, key=lambda n: (row[n]["numerator"], family(n) == "i", -dep.index(n)))
     gap = (row[best_d]["numerator"] - row[best_h]["numerator"]) / len(rows)
     production = best_d if gap >= 0.005 else best_h
     fam = family(production)
-    best_h_ii = max([n for n in hyb if family(n) == "ii"], key=lambda n: row[n]["numerator"])
-    serve = {"deep": "deep" if fam == "i" else "deep_pool", "hybrid": "hybrid" if fam == "i" else best_h_ii}
+    if fam == "ii":
+        best_h_ii = max([n for n in hyb if family(n) == "ii"], key=lambda n: (row[n]["numerator"], -hyb.index(n)))
+        serve = {"deep": "deep_pool", "hybrid": best_h_ii}
+    else:
+        serve = {"deep": "deep", "hybrid": "hybrid"}
     out = {"population": {"partition": "tune", "count": len(rows), "manifest_sha256": part["sha256"]},
            "ensemble_file_sha256": sha(args.ensemble_file), "backbone_tag": tag,
            "ft_detector_sha256": sha(args.ft_detector), "coco_detector_sha256": sha(ROOT / d["weights"]),

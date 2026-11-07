@@ -42,11 +42,12 @@ def main() -> None:
         raise SystemExit("release assets do not verify")
     rc = recognition_config()
     if args.partition == "test":
-        from src.passport.calibration import check_runtime_matches, freeze_head_runtime, model_fingerprint
+        from src.passport.calibration import check_runtime_matches, freeze_head_runtime, model_fingerprint, record_open_set
 
         fz = json.loads((ROOT / "artifacts/production_freeze.json").read_text(encoding="utf-8"))
         check_runtime_matches(rc, fz)
-        if model_fingerprint(manifest, fz["production_mode"], fz["encoder_runtime"], freeze_head_runtime(fz)) != fz["model_fingerprint"]:
+        if model_fingerprint(manifest, fz["production_mode"], fz["encoder_runtime"], freeze_head_runtime(fz),
+                             record_open_set(fz)) != fz["model_fingerprint"]:
             raise SystemExit("current model files differ from the frozen pipeline; refusing to touch held-out negatives")
     rt = yaml.safe_load((ROOT / "configs/runtime.yaml").read_text(encoding="utf-8"))
     cal = json.loads((ROOT / rc["calibration"]).read_text(encoding="utf-8"))
@@ -70,8 +71,8 @@ def main() -> None:
     pm, T, thr = cal["production_mode"], cal["temperature"], cal["reject"]["threshold"]
     from src.passport.references import load_for, max_similarity
 
-    ref_index = load_for(rc, pred, ROOT)
     sim_thr = cal["reject"].get("similarity_threshold")
+    ref_index = load_for(rc, pred, ROOT, required=sim_thr is not None)
     up = rt["upload"]
     rows = []
     for it in items:
@@ -90,8 +91,9 @@ def main() -> None:
             p = softmax(z, T)[0]
             row["max_prob"] = float(p.max())
             if ref_index is not None and L is not None:
-                row["ref_sim"] = round(max_similarity(ref_index, L[0]), 6)
-            row["accepted"] = bool(p.max() >= thr and (sim_thr is None or row.get("ref_sim", -1.0) >= sim_thr))
+                sim = max_similarity(ref_index, L[0])
+                row["ref_sim"] = None if sim is None else round(sim, 6)
+            row["accepted"] = bool(p.max() >= thr and (sim_thr is None or (row.get("ref_sim") or -1.0) >= sim_thr))
         else:
             row["accepted"] = False
         rows.append(row)
@@ -104,7 +106,8 @@ def main() -> None:
                     "reached_classifier": sum(r["detected"] for r in rs)}
     out = {"partition": args.partition, "bundle_id": manifest["bundle_id"], "calibration_kind": cal["kind"],
            "hybrid_head_runtime": pred.head_runtime.get("hybrid", "sklearn"),
-           "production_mode": pm, "temperature": T, "reject_threshold": thr, "count": len(rows),
+           "production_mode": pm, "temperature": T, "reject_threshold": thr, "similarity_threshold": sim_thr,
+           "reference_index_id": ref_index["index_id"] if ref_index is not None else None, "count": len(rows),
            "bucket_counts": dict(Counter(r["bucket"] for r in rows)), "per_bucket": per,
            "overall_false_acceptance": {"numerator": sum(r["accepted"] for r in rows), "denominator": len(rows)},
            "note": ("Whole-system rejection (a detector miss counts as a success); classifier-level open-set ability "

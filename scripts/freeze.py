@@ -24,7 +24,8 @@ import yaml  # noqa: E402
 from src.evaluation.metrics import ece  # noqa: E402
 from src.models.cache_io import store_dir  # noqa: E402
 from src.models.heads import softmax  # noqa: E402
-from src.passport.calibration import (check_rows_runtime, choose_reject_threshold, fit_temperature,  # noqa: E402
+from src.passport.calibration import (check_rows_runtime, choose_reject_threshold, detector_descriptor,  # noqa: E402
+                                      fit_temperature,
                                       model_fingerprint, nll)
 from src.release import load_manifest, recognition_config, sha256_file, verify  # noqa: E402
 from src.vision.coordinates import iou  # noqa: E402
@@ -86,10 +87,10 @@ def main() -> None:
             raise SystemExit("--open-set needs the tune negatives")
         if any("ref_sim" not in r for r in rows if zkey in r and r.get("sel_box") is not None):
             raise SystemExit("tune rows lack ref_sim; the release needs a matching reference index before the tune run")
-        known_sim = np.array([r.get("ref_sim", -1.0) for r in rows])
+        known_sim = np.array([r.get("ref_sim") if r.get("ref_sim") is not None else -1.0 for r in rows])
         correct = np.array([zkey in r and r.get("sel_box") is not None and iou(r["sel_box"], gt[r["image_key"]]) >= 0.5
                             and int(np.argmax(r[zkey])) == r["y"] for r in rows])
-        neg_sim = np.array([x.get("ref_sim", -1.0) if x.get("z") else -1.0 for x in neg["rows"]])
+        neg_sim = np.array([x["ref_sim"] if x.get("z") and x.get("ref_sim") is not None else -1.0 for x in neg["rows"]])
         rej = choose_open_set(known_conf, known_sim, correct, neg_conf, neg_sim, ccfg["reject_grid"])
         rej["rule_name"] = "max calibrated probability < threshold OR nearest-reference cosine < similarity_threshold"
     else:
@@ -99,12 +100,14 @@ def main() -> None:
     head_asset = next(a for a in manifest["assets"] if a["name"] == f"head_{args.mode}.joblib")
     out = {
         "kind": "frozen", "created_at": datetime.now(timezone.utc).isoformat(), "bundle_id_at_freeze": bundle,
-        "model_fingerprint": model_fingerprint(manifest, args.mode, runtime, head_rt),
+        "model_fingerprint": model_fingerprint(manifest, args.mode, runtime, head_rt, args.open_set),
         "production_mode": args.mode, "backbone": rc["backbone_tag"], "encoder_runtime": runtime, "precision": rc["precision"],
         "head_sha256": head_asset["sha256"], "detector_sha256": by_name["yolo11n.pt"]["sha256"],
         **({"hybrid_head_runtime": head_rt, "head_int8_sha256": by_name["head_hybrid_int8.onnx"]["sha256"]}
            if head_rt != "sklearn" else {}),
         "detector_threshold": rt["target_policy"]["threshold"], "crop_margin": rt["crop"]["margin"],
+        **({"detector_variant": detector_descriptor()} if detector_descriptor() else {}),
+        **({"reference_index_sha256": by_name["reference_index.npz"]["sha256"]} if args.open_set else {}),
         "temperature": T, "alpha": ccfg["alpha"],
         "temperature_fit": {"population": "tune matched-primary (runtime box IoU >= 0.5)", "n": int(len(Y)),
                             "excluded": len(rows) - len(Y), "nll_raw": nll(P1, Y), "nll_T": nll(PT, Y),

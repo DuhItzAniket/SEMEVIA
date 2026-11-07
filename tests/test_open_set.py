@@ -33,3 +33,29 @@ def test_max_similarity():
     idx = {"emb": np.eye(3, dtype=np.float16)}
     assert abs(max_similarity(idx, np.array([0, 2.0, 0])) - 1.0) < 1e-6
     assert max_similarity(idx, np.zeros(3)) is None
+
+
+def test_fingerprint_unchanged_for_r3_and_pins_reference_index_for_open_set():
+    import json
+    from pathlib import Path
+
+    import pytest
+
+    from src.passport.calibration import detector_descriptor, model_fingerprint, record_open_set
+
+    m = json.loads(Path("artifacts/release_manifest.json").read_text(encoding="utf-8"))
+    assert detector_descriptor() is None                         # this branch's runtime.yaml is still the r3 detector
+    base = model_fingerprint(m, "hybrid", "torch")
+    assert model_fingerprint(m, "hybrid", "torch", open_set=False) == base
+    with_ref = model_fingerprint(m, "hybrid", "torch", open_set=True)
+    assert with_ref != base
+    m2 = json.loads(json.dumps(m))
+    for a in m2["assets"]:
+        if a["name"] == "reference_index.npz":
+            a["sha256"] = "0" * 64
+    assert model_fingerprint(m2, "hybrid", "torch", open_set=True) != with_ref
+    assert model_fingerprint(m2, "hybrid", "torch") == base
+    m3 = {"assets": [a for a in m["assets"] if a["name"] != "reference_index.npz"]}
+    with pytest.raises(ValueError):
+        model_fingerprint(m3, "hybrid", "torch", open_set=True)
+    assert record_open_set({"reject": {"similarity_threshold": 0.4}}) and not record_open_set({"reject": {"threshold": 0.5}})

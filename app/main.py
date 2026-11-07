@@ -114,9 +114,9 @@ def _load_recognition(manifest: dict, status: dict) -> None:
     if runtime == "onnx_fp32" and (rc["onnx_encoder"] not in by_path or status.get(by_path[rc["onnx_encoder"]]["name"]) != "ok"):
         runtime = "torch"   # optimized encoder not in this build; fall back to the verified PyTorch encoder
     if cal.get("kind") == "final" and cal.get("model_fingerprint"):
-        from src.passport.calibration import model_fingerprint
+        from src.passport.calibration import model_fingerprint, record_open_set
 
-        if model_fingerprint(manifest, cal["production_mode"], runtime, head_rt) != cal["model_fingerprint"]:
+        if model_fingerprint(manifest, cal["production_mode"], runtime, head_rt, record_open_set(cal)) != cal["model_fingerprint"]:
             STATE["recognition_reason"] = "model files or runtimes differ from the calibrated pipeline; recognition disabled"
             return
     pred = Predictor.from_config(rc, ROOT, int(os.environ.get("SEMEVIA_TORCH_THREADS", CFG["server"]["torch_threads"])),
@@ -155,6 +155,11 @@ def _load_recognition(manifest: dict, status: dict) -> None:
             STATE["references_reason"] = "reference index built with a different encoder version"
     else:
         STATE["references_reason"] = "reference index not present in this build"
+    if (cal.get("reject") or {}).get("similarity_threshold") is not None and STATE["references"] is None:
+        # The frozen open-set rule cannot be applied without its reference index: refuse recognition (fail closed).
+        STATE["predictor"] = None
+        STATE["recognition_reason"] = ("the calibrated open-set rule needs the reference index, which is unavailable: "
+                                       + str(STATE["references_reason"]))
 
 
 def _load_models() -> None:
@@ -216,7 +221,8 @@ def _envelope(rid: str, status: str, mode: str, error: dict | None = None) -> di
                      "accepted_identity": None, "candidate_set": [], "candidate_count": 0},
         "challenge": {"state": "unavailable" if not recog else "not_requested"},
         "references": {"state": "unavailable", "reason": STATE["references_reason"], "items": []},
-        "cnn_diagnostic": {"state": "see explain", "reason": "Grad-CAM heat map on request: POST /explain"},
+        "cnn_diagnostic": ({"state": "see explain", "reason": "Grad-CAM heat map on request: POST /explain"} if recog
+                           else {"state": "unavailable", "reason": "recognition unavailable"}),
         "explain": {"state": "unavailable" if not recog else "not_requested"},
         "processing": {},
         "model_status": {"recognition": recog, "backbone": STATE["rc"]["backbone_status"] if recog else None,
@@ -375,6 +381,7 @@ def _run_pipeline(data: bytes, rid: str, mode: str, t_queue: float, all_vehicles
             resp["detection"]["state"] = "no_vehicle"
         resp["passport"] = make_passport(None, False, None, None, None, STATE["hierarchy"]) if pred_ok else resp["passport"]
         resp["challenge"] = {"state": "unavailable", "reason": "no target"}
+        resp["explain"] = {"state": "unavailable", "reason": "no target"}
     else:
         box = expand_box(target_box, CFG["crop"]["margin"], img.width, img.height)
         l, t, r, b = crop_bounds(box, img.width, img.height)
@@ -509,13 +516,14 @@ def _run_explain(rid: str) -> dict:
     t0 = time.perf_counter()
     enc = _explain_encoder()
     cls = int(rec["top_prob_class"])
-    g = learned_gradient(STATE["predictor"].heads[rec["mode"]], int(sum(enc.dims)), cls)
-    res = gradcam(enc, rec["crop"], g)
+    g, center = learned_gradient(STATE["predictor"].heads[rec["mode"]], int(sum(enc.dims)), cls, with_center=True)
+    res = gradcam(enc, rec["crop"], g, center)
     blend, rgba = overlay(rec["crop"], res["map"])
     rec["images"]["heat_overlay.jpg"] = _jpeg(blend, 90)
     rec["images"]["heat.png"] = _png(rgba)
     out = {"request_id": rid, "state": "complete", "method": "Grad-CAM", "mode": rec["mode"],
            "class": _class_entry(cls, 0) | {"score": None}, "members": res["members"],
+           "share_definition": res["share_definition"],
            "overlay_url": f"/request-image/{rid}/heat_overlay.jpg", "heat_url": f"/request-image/{rid}/heat.png",
            "duration_ms": round((time.perf_counter() - t0) * 1000, 1),
            "note": ("Where the learned networks found evidence for the top answer (gradient of its logit). "

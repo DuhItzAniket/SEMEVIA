@@ -121,12 +121,17 @@ def detector_from_config(d: dict, root: Path, manifest: dict) -> VehicleDetector
     """The release detector as configured in configs/runtime.yaml, with checksums from the release manifest.
     Optional key `refine_weights` (r4 candidate C) adds the fine-tuned box refiner."""
     by_path = {a["path"]: a for a in manifest["assets"]}
-    w = by_path.get(d["weights"]) or next(a for a in manifest["assets"] if a["name"] == Path(d["weights"]).name)
+    def asset(p):
+        a = by_path.get(p) or next((a for a in manifest["assets"] if a["name"] == Path(p).name), None)
+        if a is None:
+            raise RuntimeError(f"detector file {Path(p).name} is configured but not in the release manifest")
+        return a
+
+    w = asset(d["weights"])
     ref = d.get("refine_weights")
     rsha = None
     if ref:
-        ra = by_path.get(ref) or next(a for a in manifest["assets"] if a["name"] == Path(ref).name)
-        rsha = ra["sha256"]
+        rsha = asset(ref)["sha256"]
     return VehicleDetector(Path(root) / d["weights"], d["imgsz"], d["conf_floor"], d["nms_iou"], d["max_det"],
                            d["vehicle_coco_classes"], w["sha256"], Path(root) / ref if ref else None, rsha)
 

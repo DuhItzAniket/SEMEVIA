@@ -78,14 +78,15 @@ def main() -> None:
     if problems:
         raise SystemExit("; ".join(problems))
     if args.partition in ("calibration", "test"):
-        from src.passport.calibration import check_runtime_matches, freeze_head_runtime, model_fingerprint
+        from src.passport.calibration import check_runtime_matches, freeze_head_runtime, model_fingerprint, record_open_set
 
         fz_path = ROOT / "artifacts/production_freeze.json"
         if not fz_path.exists():
             raise SystemExit(f"the {args.partition} partition is locked until the P5 freeze (scripts/freeze.py)")
         fz = json.loads(fz_path.read_text(encoding="utf-8"))
         check_runtime_matches(rc, fz)
-        if model_fingerprint(manifest, fz["production_mode"], fz["encoder_runtime"], freeze_head_runtime(fz)) != fz["model_fingerprint"]:
+        if model_fingerprint(manifest, fz["production_mode"], fz["encoder_runtime"], freeze_head_runtime(fz),
+                             record_open_set(fz)) != fz["model_fingerprint"]:
             raise SystemExit("current model files differ from the frozen pipeline; refusing to touch held-out data")
         if args.partition == "test" and not (args.confirm_frozen and cal["kind"] == "final"
                                              and cal.get("model_fingerprint") == fz["model_fingerprint"]):
@@ -120,7 +121,10 @@ def main() -> None:
     hybrid_rt = pred.head_runtime.get("hybrid", "sklearn")
     from src.passport.references import load_for, max_similarity
 
-    ref_index = load_for(rc, pred, ROOT)    # r4 open-set signal; None when the release has no matching index
+    from src.passport.calibration import record_open_set
+
+    # r4 open-set signal; required (fail closed) when the calibration carries a similarity threshold
+    ref_index = load_for(rc, pred, ROOT, required=record_open_set(cal))
     thr, margin = rt["target_policy"]["threshold"], rt["crop"]["margin"]
     bundle = manifest["bundle_id"]
     out_dir = store_dir() / "predictions"
@@ -178,7 +182,8 @@ def main() -> None:
                     rows[i]["z_deep"] = [round(float(v), 5) for v in a]
                     rows[i]["z_hybrid"] = [round(float(v), 5) for v in b]
                     if ref_index is not None:
-                        rows[i]["ref_sim"] = round(max_similarity(ref_index, L[j]), 6)
+                        sim = max_similarity(ref_index, L[j])
+                        rows[i]["ref_sim"] = None if sim is None else round(sim, 6)
                     if hybrid_rt != "sklearn":
                         rows[i]["hybrid_rt"] = hybrid_rt
                     rows[i]["feat_ms_per_crop"] = round(ms, 1)
@@ -268,7 +273,7 @@ def build_report(rows, recs, partition, part, bundle, cal, rt, pred_file) -> dic
         top = int(np.argmax(p))
         ok_box = iou(r["sel_box"], gts[i]) >= 0.5
         sim_thr = cal["reject"].get("similarity_threshold")
-        if p[top] >= cal["reject"]["threshold"] and (sim_thr is None or r.get("ref_sim", -1.0) >= sim_thr):
+        if p[top] >= cal["reject"]["threshold"] and (sim_thr is None or (r.get("ref_sim") or -1.0) >= sim_thr):
             accepted += 1
             acc_correct += int(ok_box and top == y[i])
         if ok_box:
