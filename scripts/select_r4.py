@@ -35,7 +35,7 @@ from src.evaluation.metrics import end_to_end_topk, ranked  # noqa: E402
 from src.models.cache_io import store_dir  # noqa: E402
 from src.models.detector import VehicleDetector, select_target  # noqa: E402
 from src.models.heads import canonical_logits  # noqa: E402
-from src.vision.coordinates import crop_bounds, expand_box, iou  # noqa: E402
+from src.vision.coordinates import crop_bounds, expand_box  # noqa: E402
 
 DETECTORS = ("A", "B", "C")
 

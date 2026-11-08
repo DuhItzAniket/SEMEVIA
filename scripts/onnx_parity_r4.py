@@ -34,7 +34,7 @@ def main() -> None:
 
     from src.data.crops import annotation_crop, load_rgb
     from src.data.manifest import read_manifest
-    from src.models.backbone import crop_to_tensor, load_encoder
+    from src.models.backbone import load_encoder
 
     ap = argparse.ArgumentParser()
     ap.add_argument("--backbone", required=True)

@@ -26,6 +26,10 @@ before any per-image, end-to-end, calibration or test INT8 number. Report r3-int
 FP32 as history ("Model iterations" in `eval_P5_T35.md`; earlier freezes in `artifacts/history/r1/`,
 `artifacts/history/r2/` and `artifacts/history/r3/`).
 
+These counts describe the released history on `semevia/implementation`. On branch `semevia/v2`, r4 adds a fifth
+end-to-end test run, a third ground-truth-crop run, a fifth stress run and a fourth held-out negatives run, and
+`eval_P5_T35.md` there is generated for r4 (section "v2 iteration (r4)" below).
+
 ## Suggested structure (8-12 pages)
 
 | # | Section | Answer these questions | Facts and numbers from |
@@ -51,8 +55,8 @@ FP32 as history ("Model iterations" in `eval_P5_T35.md`; earlier freezes in `art
 ## v2 iteration (r4): where the facts are
 
 Branch `semevia/v2` only; not released or deployed during judging (the live site serves r3-int8). If you write
-about r4, the facts and numbers live in these files. r4 test results exist only after its single test run: take
-them from `eval_P5_T35.md` and the README "How well it works" table once regenerated, not from this page.
+about r4, the facts and numbers live in these files. r4's single test run is done: take its test results from
+`eval_P5_T35.md` on this branch and the README "How well it works" table, not from this page.
 
 | Topic | Files |
 |---|---|
@@ -79,14 +83,14 @@ training table), "Model iterations" (r4 bullet and release rule), section 1 (sta
 section instead.
 New figures that `scripts/make_figures.py` can draw for r4: `reports/figures/select_r4_tune.png` (from
 `reports/select_r4_tune.json`), `reports/figures/open_set_tune.png` (from `artifacts/production_freeze.json`,
-`reject.table`) and `reports/figures/detector_r4_training.png` (from the detector run files). They are not in
-`reports/figures/` yet.
+`reject.table`) and `reports/figures/detector_r4_training.png` (from the detector run files). All three are in
+`reports/figures/`.
 
 ## Figures (generated from the reports by `scripts/make_figures.py`)
 
 | File | Shows |
 |---|---|
-| `reports/figures/iterations_test_top1.png` | End-to-end test top-1 per mode for the last three iterations (r2, r3 with the FP32 head, r3-int8); r1 is in the eval table only |
+| `reports/figures/iterations_test_top1.png` | End-to-end test top-1 per mode for three iterations (on `semevia/v2`: r2, r3-int8 and r4); the others are in the eval table only |
 | `reports/figures/training_tune_top1.png` | Tune top-1 per training epoch for each run |
 | `reports/figures/robustness_hybrid.png` | Hybrid end-to-end top-1 under the seven stress conditions |
 | `reports/figures/reject_threshold.png` | Known-image retention and negative false acceptance against the reject threshold |
@@ -102,6 +106,8 @@ Extra analysis files (no new inference; read numbers from them, do not retype):
 | `reports/extra_test_ft_ckpt_98b1fb55cc6e_f3734d4f40.json` | `scripts/analyze_extra.py` | Bootstrap 95% intervals (2000 image-level resamples of the saved test predictions) for end-to-end top-1/top-5 of every mode and for the paired deep-minus-hybrid difference; most frequent confusion pairs by kind; reliability bins raw versus temperature-scaled |
 | `reports/int8_vs_fp32_test_ft_ckpt_98b1fb55cc6e_f3734d4f40.json` | `scripts/compare_runs.py` | INT8 vs FP32 hybrid head per image, from the r3 FP32 and r3-int8 test prediction files (no extra test run): paired bootstrap, exact McNemar, the unchanged deep head as run-to-run control |
 | `reports/resolution_test_ft_ckpt_98b1fb55cc6e_f3734d4f40.json` | `scripts/analyze_resolution.py` | End-to-end top-1 by width of the annotated car box, bins fixed before computing |
+| `reports/extra_test_ens_ckpt_109253a42d72_461a1a1755.json`, `reports/resolution_test_ens_ckpt_109253a42d72_461a1a1755.json` | `scripts/analyze_extra.py`, `scripts/analyze_resolution.py` | The same two analyses for r4 (branch `semevia/v2`) |
+| `reports/compare_test_ft_ckpt_98b1fb55cc6e_f3734d4f40_vs_ens_ckpt_109253a42d72_461a1a1755.json` | `scripts/compare_runs.py --kind iteration` | r3-int8 vs r4 per image, from the two saved test prediction files (no extra test run): paired bootstrap, exact McNemar |
 | `reports/int8_container_parity.json` | `scripts/int8_parity_host.py`, `scripts/int8_parity_container.py` | INT8 hybrid head logits on the same fused features of 16 tune crops, in the container and on the host |
 | `reports/crossval_classical.json` | `scripts/crossval_classical.py` | 5-fold stratified cross-validation of the classical head on train; why deep and hybrid are not cross-validated there (the CNN was trained on those images, so the score would be inflated) |
 

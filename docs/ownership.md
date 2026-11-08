@@ -32,7 +32,7 @@ explaining every lane. The viewpoint labels and their blind second pass were als
 | Upload decoding, detector adapter | B | `src/vision/decode.py`, `src/models/detector.py` |
 | Web service and UI | B | `app/main.py`, `app/static/` (including the one-tap examples in `app/static/examples/`, credits in `app/static/examples/credits.json`), `configs/runtime.yaml`, `docs/api_schema.json` |
 | Release bundle and container | B | `src/release.py`, `scripts/promote_bundle.py`, `artifacts/release_manifest.json`, `artifacts/release_config.json`, `Dockerfile`, `compose.yaml`, `requirements-infer.txt`, `scripts/check_container.py`, `.github/workflows/ci.yml` (tests and clean-build container job) |
-| Public deployment | B | `scripts/check_release.py`, `scripts/prepare_hf_space.py`, `docs/hosting_lock.md`, `reports/release_acceptance.json`, GitHub Releases `model-v1`, `model-v2` (history) and `model-v3` (r3, to be published) |
+| Public deployment | B | `scripts/check_release.py`, `scripts/prepare_hf_space.py`, `docs/hosting_lock.md`, `reports/release_acceptance.json`, GitHub Releases `model-v1`, `model-v2` (history) and `model-v3` (r3's files, also used by r3-int8) |
 | Demo video | B | `docs/demo.md`, `scripts/record_demo.py` (captioned silent recording; the team adds voice-over) |
 | Documentation | B (A reviews the model sections) | `README.md`, `docs/architecture.md`, `docs/design.md`, `docs/timeline.md`, `docs/demo.md`, `docs/viva_prep.md`, `docs/runbook_other_pc.md`, `docs/training_handoff.md`, `docs/report_kit.md`, `NEXT.md`, GitHub issues #1-#5 (open limitations) |
 | Tests | Owner of the code under test | `tests/` |

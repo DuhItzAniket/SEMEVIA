@@ -175,7 +175,6 @@ def _load_recognition(manifest: dict, status: dict) -> None:
 def _load_models() -> None:
     import torch
 
-    from src.models.detector import VehicleDetector
     from src.release import asset_status, load_manifest, verify
 
     torch.set_num_threads(int(os.environ.get("SEMEVIA_TORCH_THREADS", CFG["server"]["torch_threads"])))
@@ -188,7 +187,6 @@ def _load_models() -> None:
     from src.release import detector_config
 
     det_cfg = detector_config()
-    asset = next(a for a in manifest["assets"] if a["name"] == "yolo11n.pt")
     from src.models.detector import detector_from_config
 
     det = detector_from_config(det_cfg, ROOT, manifest)

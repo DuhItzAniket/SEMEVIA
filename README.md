@@ -41,8 +41,8 @@ always claiming one exact answer, it says what the photo actually supports. Some
 sometimes only the model family or just the brand.
 
 > **This branch (`semevia/v2`) is iteration r4 (v2).** The live site still runs the released model **r3-int8**
-> (one EfficientNet-B0 network). r4 is not deployed, and its test-set results are not in this README yet: they
-> will appear in [eval_P5_T35.md](eval_P5_T35.md) and in the generated results block below.
+> (one EfficientNet-B0 network). r4 is not deployed. Its single test run is done: its results are in
+> [eval_P5_T35.md](eval_P5_T35.md) and in [How well it works](#how-well-it-works) below.
 
 **Live app (r3-int8):** <https://semevia.web.app> (direct Cloud Run address: <https://semevia-298534486429.asia-south1.run.app>)
 
@@ -190,7 +190,8 @@ test results.
 13. **Release rule.** r4 replaces r3-int8 only if (1) its tuning end-to-end top-1 is at least 772 of 815 (r3: 759),
     (2) all pipeline checks pass, and (3) the container answers in at most 2.0 s per photo (median) with 2 CPUs.
     r4 got 778 of 815 (`reports/e2e_tune_ens_ckpt_109253a42d72_5ec21584b7.json`) and a server median of 1,512.7 ms
-    (`reports/latency_r4_ens_ckpt_109253a42d72_5ec21584b7.json`). The single test run follows; its results go to
+    (`reports/latency_r4_ens_ckpt_109253a42d72_5ec21584b7.json`). All three parts passed, so r4 was frozen and
+    run once on the test split; its test results are in [How well it works](#how-well-it-works) below and in
     [eval_P5_T35.md](eval_P5_T35.md).
 
 ### How well it works
@@ -246,8 +247,9 @@ Measured on the 8,041 unseen test photos (a hit needs the right box, IoU >= 0.5,
 - **Rejecting non-car photos is not perfect.** For the released r3-int8, on 40 held-out test photos that should be
   rejected, 5 were wrongly accepted: 4 of 10 other vehicle types and 1 of 10 newer cars (0 of 10 non-vehicle photos
   and 0 of 10 motorbikes). A coach and a tram were named as a GMC Savana Van, a tipper lorry and a tuk-tuk as a
-  Hummer SUV, and a 2022 Lucid Air as a Nissan 240SX. r4's numbers for the same photos will be in
-  [eval_P5_T35.md](eval_P5_T35.md).
+  Hummer SUV, and a 2022 Lucid Air as a Nissan 240SX. r4 wrongly accepted 3 of the same 40: 1 of 10 other
+  vehicle types and 2 of 10 newer cars (0 non-vehicle photos, 0 motorbikes;
+  `reports/negatives_test_ens_ckpt_109253a42d72_461a1a1755.json`, [eval_P5_T35.md](eval_P5_T35.md), section 6).
 - **The r4 open-set signal is not used.** The nearest-reference similarity check is implemented, but the tuning
   search chose no similarity threshold, so r4 rejects photos by the probability threshold (0.4) alone
   (`artifacts/production_freeze.json`). Issue #1 is therefore not solved by r4.
@@ -259,7 +261,7 @@ Measured on the 8,041 unseen test photos (a hit needs the right box, IoU >= 0.5,
   (`reports/latency_r4_ens_ckpt_109253a42d72_5ec21584b7.json`). The released r3-int8 takes about 230 ms of server
   time on Cloud Run (`reports/release_acceptance.json`); the machines differ, so this is not an exact comparison.
   After those requests the r4 container used 3.079 GiB of its 4 GiB memory limit (`docker stats`, recorded in
-  `C:/semevia/r4_stage_c_result.json` by `scripts/r4_stage_c.py`, outside the repository). The ensemble file is
+  `reports/r4_stage_c_result.json` by `scripts/r4_stage_c.py`). The ensemble file is
   781,407,299 bytes and the ONNX encoder 777,596,879 bytes, against 17,335,257 bytes for r3's network
   (`artifacts/release_manifest.json`, `artifacts/history/r3-int8/release_manifest.json`).
 - **r4 tuning numbers are optimistic.** Tuning photos chose the epochs, the detector and the fusion. Only the
@@ -284,7 +286,7 @@ Measured on the 8,041 unseen test photos (a hit needs the right box, IoU >= 0.5,
 | Issue | Status |
 |---|---|
 | [#1](https://github.com/DuhItzAniket/SEMEVIA/issues/1) Open-set rejection | Nearest-reference similarity implemented; not selected on tuning, so not active in r4 |
-| [#2](https://github.com/DuhItzAniket/SEMEVIA/issues/2) Robustness | Random downscaling and random erasing added to r4 training; whether it helped is measured in [eval_P5_T35.md](eval_P5_T35.md) |
+| [#2](https://github.com/DuhItzAniket/SEMEVIA/issues/2) Robustness | Random downscaling and random erasing added to r4 training. On the test stress photos r4 holds up much better than r3-int8 at quarter resolution and 30% hiding ([eval_P5_T35.md](eval_P5_T35.md), section 5), but the networks changed too, so the augmentations' own effect is not measured |
 | [#3](https://github.com/DuhItzAniket/SEMEVIA/issues/3) Hosting depended on the team laptop | Closed (the site moved to Google Cloud Run) |
 | [#4](https://github.com/DuhItzAniket/SEMEVIA/issues/4) Viewpoint labels | Still needs the team's review of `reports/viewpoint_labels.csv` |
 | [#5](https://github.com/DuhItzAniket/SEMEVIA/issues/5) ONNX FP32 encoder | Passed the parity check and is served in r4 |
@@ -405,8 +407,10 @@ branch, so the app can be checked without retraining.
 8. **Stage C** (tests, release verify, container build, Linux INT8 rebuild, latency rule): `python scripts/r4_stage_c.py`
 9. **Stage D** (freeze with the open-set search, final calibration, the single test run, stress and held-out
    negatives): `python scripts/r4_stage_d.py`
-10. **Report.** `python scripts/report.py --team-id T35 --usns "1RUA24CSE0051,1RUA24CSE0097" --readme` regenerates
-    [eval_P5_T35.md](eval_P5_T35.md) and the results block above.
+10. **Report.** `python scripts/report.py --team-id T35 --usns "1RUA24CSE0051,1RUA24CSE0097"` regenerates
+    [eval_P5_T35.md](eval_P5_T35.md). (Its `--readme` option only rewrites a block between
+    `<!-- RESULTS:START -->` and `<!-- RESULTS:END -->` markers, which this README does not have; the
+    "How well it works" table was copied from the same report files.)
 </details>
 
 ## Video Showing It Live

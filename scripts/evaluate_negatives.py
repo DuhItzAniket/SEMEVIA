@@ -57,7 +57,7 @@ def main() -> None:
     bad = [i["neg_id"] for i in items if i["bucket"] not in BUCKETS or not i["source_url"] or not i["license"]]
     if bad:
         raise SystemExit(f"negative manifest rows without valid bucket/source/licence: {bad[:5]}")
-    from src.models.detector import VehicleDetector, select_target
+    from src.models.detector import select_target
     from src.models.inference import CropInput, Predictor
     from src.vision.coordinates import crop_bounds, expand_box
     from src.vision.decode import decode_image
@@ -65,7 +65,6 @@ def main() -> None:
     from src.release import detector_config
 
     d = detector_config()
-    det_asset = next(a for a in manifest["assets"] if a["name"] == "yolo11n.pt")
     from src.models.detector import detector_from_config
 
     det = detector_from_config(d, ROOT, manifest)

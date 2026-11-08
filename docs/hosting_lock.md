@@ -74,7 +74,7 @@ r4 only if its pre-registered release rule passed and the team has decided to re
 `SEMEVIA_TORCH_THREADS=2`):**
 
 * Memory: after the latency run, `docker stats` reported about 3.1 GiB used of the 4 GiB limit, in the local
-  container check (stage C, `scripts/r4_stage_c.py`; its result file is kept outside the repository). The
+  container check (stage C, `scripts/r4_stage_c.py`; `docker_stats` in `reports/r4_stage_c_result.json`). The
   container holds the ONNX FP32 encoder and, for Grad-CAM, the three PyTorch networks as well (`app/main.py` loads
   them before readiness), so r4 fits in 4 GiB with little headroom. That check did not measure peak memory during
   `/explain` or all-vehicles requests.
@@ -84,11 +84,12 @@ r4 only if its pre-registered release rule passed and the team has decided to re
   so re-measure there with `scripts/check_release.py`. The r3-int8 public-URL numbers in
   `reports/release_acceptance.json` are client times over the network and cannot be compared with them.
 * Image size: `docker image inspect semevia:local` reported 9,490,996,489 bytes for the r4 image built on
-  2026-11-07 (22:28 UTC; a later rebuild may differ slightly), against 3,241,832,918 bytes for the pushed r3-int8
-  image (same command, tag `asia-south1-docker.pkg.dev/semevia/semevia/semevia:r3-int8`). `docker history semevia:local` shows the
-  `COPY artifacts` layer (1.64 GB) stored a second time by the `RUN useradd ... chown -R semevia /srv` layer
-  (1.64 GB). Using `COPY --chown=semevia` in the `Dockerfile` would remove the copy; that change has not been made
-  or tested.
+  2026-11-07 (22:28 UTC), against 3,241,832,918 bytes for the pushed r3-int8 image (same command, tag
+  `asia-south1-docker.pkg.dev/semevia/semevia/semevia:r3-int8`). In that image `docker history semevia:local`
+  showed the `COPY artifacts` layer (1.64 GB) stored a second time by the `RUN useradd ... chown -R semevia /srv`
+  layer (1.64 GB). Commit `9eb7e7b` removed the recursive `chown` from the `Dockerfile` (the app only reads under
+  `/srv`); the image rebuilt without it (created 2026-11-08 00:38 UTC) reports 6,329,252,593 bytes with the same
+  command, and its history has the 1.64 GB `COPY artifacts` layer only once.
 
 **Recommended Cloud Run settings for r4 (not yet tried on Cloud Run):** 8 GiB memory and 2 vCPU (Cloud Run needs at
 least 2 vCPU above 4 GiB; 4 vCPU if the team wants more speed). 4 GiB would leave too little headroom for Grad-CAM
@@ -113,11 +114,13 @@ $gcloud = "C:\semevia\google-cloud-sdk\bin\gcloud.cmd"
 docker compose build
 docker tag semevia:local asia-south1-docker.pkg.dev/semevia/semevia/semevia:r4
 docker push asia-south1-docker.pkg.dev/semevia/semevia/semevia:r4
+# deploy as a tagged revision that receives NO traffic, check it, then move traffic
 & $gcloud run deploy semevia --project semevia --region asia-south1 `
   --image asia-south1-docker.pkg.dev/semevia/semevia/semevia:r4 `
   --memory 8Gi --cpu 2 --concurrency 5 --min-instances 1 --max-instances 2 `
-  --timeout 300 --cpu-boost --set-env-vars SEMEVIA_TORCH_THREADS=2 --allow-unauthenticated
-python scripts/check_release.py --url https://semevia-298534486429.asia-south1.run.app
+  --timeout 300 --cpu-boost --set-env-vars SEMEVIA_TORCH_THREADS=2 --no-traffic --tag r4
+python scripts/check_release.py --url https://r4---semevia-298534486429.asia-south1.run.app
+& $gcloud run services update-traffic semevia --project semevia --region asia-south1 --to-tags r4=100
 python scripts/check_release.py --url https://semevia.web.app
 ```
 

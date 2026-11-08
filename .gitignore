@@ -53,3 +53,7 @@ Thumbs.db
 # Local tool config (contains machine-specific paths)
 .claude/
 !docs/assets/demo_video_thumbnail.jpg
+
+# Local tool caches and the organisers' brief kept next to the checkout (not project files)
+.ruff_cache/
+/Computer Vision Hackathon 2026.pdf

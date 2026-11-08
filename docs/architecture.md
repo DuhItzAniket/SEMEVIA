@@ -19,9 +19,9 @@ discussed in [docs/design.md](design.md), section 5.7.
   all-vehicles mode on `POST /predict`, a nearest-reference similarity on the Passport, and a redesigned page.
   Bundle at the freeze `ens_ckpt_109253a42d72_5ec21584b7`; bundle after the final calibration
   `ens_ckpt_109253a42d72_461a1a1755` (`artifacts/release_manifest.json`); model fingerprint `41ce23d8...`. The
-  branch is kept on the team laptop, **not pushed and not merged** while hackathon judging runs. The r4 test run
-  is in progress; its results will appear in [eval_P5_T35.md](../eval_P5_T35.md) and the generated README results
-  block, and nowhere else. The r3-int8 release records were archived in
+  branch is kept on the team laptop, **not pushed and not merged** while hackathon judging runs. r4 passed its
+  pre-registered release rule and its single test run is done; its results are in
+  [eval_P5_T35.md](../eval_P5_T35.md) (and the README "How well it works" table), not in this document. The r3-int8 release records were archived in
   [artifacts/history/r3-int8/](../artifacts/history/r3-int8/) by `scripts/r4_stage_b.py`. The r4 changes are
   described in [section 2, "Iteration r4"](#iteration-r4-branch-semeviav2) and marked "r4" elsewhere.
 * **r3-int8** is the release served by the live site <https://semevia.web.app> and stays so until the team deploys
@@ -62,15 +62,17 @@ discussed in [docs/design.md](design.md), section 5.7.
 * Each later iteration was designed after the earlier test result was known, so each was pre-registered in
   [NEXT.md](../NEXT.md) before its own test run: "Iteration r2 decision record" (r2 replaces r1 whatever its
   result), "Iteration r3 decision record" (r3 replaces r2 only if a tune-split rule is met; otherwise r3 never
-  touches test) and "Iteration r3-int8 decision record" (committed before any per-image, end-to-end,
+  touches test), "Iteration r3-int8 decision record" (committed before any per-image, end-to-end,
   calibration or test INT8 number existed; r3-int8 replaces r3 FP32 whatever its test result once five pipeline
-  checks pass, and all five passed). The test split was therefore evaluated end to end once per iteration, four
-  times in total (r1, r2, r3, r3-int8; files `reports/e2e_test_*.json`). The standard-protocol (ground-truth
-  crop) test run was made twice, for r2 (after its result was known) and for r3 (files
-  `reports/oracle_test_*.json`). The 392-image stress subset was run for four bundles and the 40 held-out
-  negatives for three (`reports/robustness_stress_test_*.json`, `reports/negatives_test_*.json`). All of this is
-  disclosed in the status line of [eval_P5_T35.md](../eval_P5_T35.md), and all four iterations are listed under
-  "Model iterations" there. The architecture is the same for all of them. r3 differs from r1 and r2 in its
+  checks pass, and all five passed) and "Iteration v2 (r4) decision record" (r4 replaces r3-int8 only if a
+  three-part release rule passes; it passed). The test split was therefore evaluated end to end once per
+  iteration, five times in total (r1, r2, r3, r3-int8, r4; files `reports/e2e_test_*.json`). The
+  standard-protocol (ground-truth crop) test run was made three times, for r2 (after its result was known), for
+  r3 and for r4 (files `reports/oracle_test_*.json`). The 392-image stress subset was run for five bundles and the
+  40 held-out negatives for four (`reports/robustness_stress_test_*.json`, `reports/negatives_test_*.json`). All
+  of this is disclosed in the status line of [eval_P5_T35.md](../eval_P5_T35.md), and all five iterations are
+  listed under "Model iterations" there. The architecture is the same for r1 to r3-int8; r4's changes are listed
+  in section 2, "Iteration r4". r3 differs from r1 and r2 in its
   trained files, reports and the encoder input size, which travels with the backbone file (section 2, "Encoder
   input size"). r3-int8 differs from r3 only in the hybrid head runtime (section 2, "Hybrid head runtime").
 
@@ -562,7 +564,7 @@ flowchart TD
     S17["17 report_robustness.py --subset stress_test"]:::rep
     S18["18 analyze_results.py --partition test<br/>viewpoints + rule-based failures"]:::held
     S19["19 evaluate_negatives.py --partition test<br/>40 held-out negatives"]:::held
-    S19b["19b evaluate_oracle.py --partition test --confirm-frozen<br/>standard protocol: ground-truth crop<br/>(r2 and r3 only)"]:::held
+    S19b["19b evaluate_oracle.py --partition test --confirm-frozen<br/>standard protocol: ground-truth crop<br/>(r2, r3 and r4)"]:::held
     S20["20 report.py --team-id T35<br/>writes eval_P5_T35.md"]:::rep
 
     S1 --> S2 --> S3 --> S4 --> S5 --> S6 --> S7 --> S9 --> S8 --> S10 --> S11 --> S12
@@ -599,9 +601,9 @@ artifacts\development_calibration.json` (step 8), then, after the freeze and the
 | 17 | `scripts/report_robustness.py --subset stress_test` | Compares each condition with clean on the same images | reports only | `reports/robustness_stress_test_<bundle>.json/.md` |
 | 18 | `scripts/analyze_results.py --partition test` | Viewpoint subgroups (60 labelled photos) and rule-based failure cases with an annotation-crop check | test predictions, `reports/viewpoint_labels.csv`, failure images | `reports/analysis_test_<bundle>.json` |
 | 19 | `scripts/evaluate_negatives.py --partition test` | Held-out unsupported images | `negatives_test.csv` (40; locked until a freeze file exists) | `reports/negatives_test_<bundle>.json` |
-| 19b | `scripts/evaluate_oracle.py --partition test --confirm-frozen` | Standard Stanford Cars protocol: the frozen encoder and heads classify the ground-truth box crop (same 5% margin, no detector), so the result is comparable with published numbers. Refuses to run unless the release matches the freeze; nothing is selected from it. Run for r2 and r3; not re-run for r3-int8, as pre-registered | test (after the freeze) | `reports/oracle_test_<bundle>.json` |
+| 19b | `scripts/evaluate_oracle.py --partition test --confirm-frozen` | Standard Stanford Cars protocol: the frozen encoder and heads classify the ground-truth box crop (same 5% margin, no detector), so the result is comparable with published numbers. Refuses to run unless the release matches the freeze; nothing is selected from it. Run for r2, r3 and r4; not re-run for r3-int8, as pre-registered | test (after the freeze) | `reports/oracle_test_<bundle>.json` |
 | 19c | `scripts/compare_runs.py --a <r3 bundle> --b <r3-int8 bundle>`, `scripts/analyze_resolution.py` | Per-image comparison of two saved test prediction files (INT8 vs FP32 hybrid head; the unchanged deep head gives the run-to-run floor), and accuracy by native car-box width and by natural occlusion. No model run, no new test run | saved test predictions, `reports/viewpoint_labels.csv` | `reports/int8_vs_fp32_test_<bundle>.json`, `reports/resolution_test_<bundle>.json` |
-| 20 | `scripts/report.py --team-id T35 --usns ... [--readme]` | Builds the evaluation file. Reports are chosen by bundle id and backbone tag, never by "latest file". It lists earlier releases archived under `artifacts/history/*/` (r1, r2 and r3) | reports and artifacts only | `eval_P5_T35.md` (and the README results block) |
+| 20 | `scripts/report.py --team-id T35 --usns ... [--readme]` | Builds the evaluation file. Reports are chosen by bundle id and backbone tag, never by "latest file". It lists earlier releases archived under `artifacts/history/*/` (r1, r2, r3 and r3-int8) | reports and artifacts only | `eval_P5_T35.md` (with `--readme`, also a README block between `<!-- RESULTS:START -->` / `<!-- RESULTS:END -->` markers; the current README has none, so it is skipped) |
 
 **r4 order of steps.** r4 follows the same chain, with these additions (each script's header gives its usage):
 
@@ -874,21 +876,22 @@ flowchart LR
   The held-out negative step checks that a freeze exists but not its fingerprint.
 * **Challenge cells are geometric**, not car parts. A positive `delta` means the prediction is sensitive to that
   region under blur. It does not prove the region identifies the car.
-* **Test split used four times end to end.** One end-to-end run per iteration (r1, r2, r3, r3-int8; files
-  `reports/e2e_test_*.json`), plus two standard-protocol (ground-truth crop) runs, of r2 after its result was
-  known (`8ca670c`) and of r3 (files `reports/oracle_test_*.json`). The stress subset was run for four bundles
-  and the held-out negatives for three. All of this is disclosed in the status line of
-  [eval_P5_T35.md](../eval_P5_T35.md). r2, r3 and r3-int8 were each pre-registered in [NEXT.md](../NEXT.md)
-  before their own test run, and all four results are published.
-* **Oracle result is r3 FP32's.** The ground-truth-crop study was not re-run for r3-int8, as pre-registered.
-  [eval_P5_T35.md](../eval_P5_T35.md) shows r3 FP32's result, labelled as such
-  ([reports/oracle_test_ft_ckpt_98b1fb55cc6e_5d755416fd.json](../reports/oracle_test_ft_ckpt_98b1fb55cc6e_5d755416fd.json)).
+* **Test split used five times end to end.** One end-to-end run per iteration (r1, r2, r3, r3-int8, r4; files
+  `reports/e2e_test_*.json`), plus three standard-protocol (ground-truth crop) runs, of r2 after its result was
+  known (`8ca670c`), of r3 and of r4 (files `reports/oracle_test_*.json`). The stress subset was run for five
+  bundles and the held-out negatives for four. All of this is disclosed in the status line of
+  [eval_P5_T35.md](../eval_P5_T35.md). r2, r3, r3-int8 and r4 were each pre-registered in [NEXT.md](../NEXT.md)
+  before their own test run, and all five results are published.
+* **No ground-truth-crop result for r3-int8.** The ground-truth-crop study was not re-run for r3-int8, as
+  pre-registered; r3 FP32's result stays in
+  [reports/oracle_test_ft_ckpt_98b1fb55cc6e_5d755416fd.json](../reports/oracle_test_ft_ckpt_98b1fb55cc6e_5d755416fd.json).
+  On `semevia/v2`, [eval_P5_T35.md](../eval_P5_T35.md) shows r4's own ground-truth-crop result.
 * Open limitations are also tracked as GitHub issues #1-#5 on the repository.
 
 r4 (branch `semevia/v2`) limitations, from the code and the r4 files:
 
-* **Not deployed, test pending.** The live site serves r3-int8. r4's test results do not exist in this document;
-  they will be in [eval_P5_T35.md](../eval_P5_T35.md) and the generated README results block.
+* **Not deployed.** The live site serves r3-int8. r4's single test run is done; its results are in
+  [eval_P5_T35.md](../eval_P5_T35.md) and the README "How well it works" table, not in this document.
 * **No public model files.** The r4 backbone, ONNX encoder, pooled heads and reference index have no URL in the
   manifest, so CI and a clean build cannot serve r4 recognition until the team publishes them.
 * **Hybrid is deep in r4.** The tune rule set the classical weight to 0, so the hybrid and deep modes run the

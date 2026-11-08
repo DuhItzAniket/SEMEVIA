@@ -21,7 +21,7 @@ def export(backbone: Path, out: Path, threads: int = 2, atol: float | None = Non
     import onnxruntime as ort
     import torch
 
-    from src.models.backbone import embed_and_logits, load_encoder
+    from src.models.backbone import load_encoder
 
     encoder = load_encoder(backbone)
     nets = [m for m, _ in encoder.members]

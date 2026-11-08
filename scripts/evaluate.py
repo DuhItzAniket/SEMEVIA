@@ -94,7 +94,6 @@ def main() -> None:
             raise SystemExit("refusing the official test set: needs --confirm-frozen and final calibration for the frozen pipeline")
     import torch
 
-    from src.models.detector import VehicleDetector
     from src.models.inference import CropInput, Predictor
     from src.vision.features import extract_classical
     from src.vision.proposals import propose
@@ -116,7 +115,6 @@ def main() -> None:
     from src.release import detector_config
 
     d = detector_config()
-    asset = next(a for a in manifest["assets"] if a["name"] == "yolo11n.pt")
     from src.models.detector import detector_from_config
 
     det = detector_from_config(d, ROOT, manifest)

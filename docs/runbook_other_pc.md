@@ -179,7 +179,7 @@ foreach ($c in "clean","bright_0.5","bright_1.5","down_0.50","down_0.25","occl_0
 & $PY scripts\analyze_results.py --partition test
 & $PY scripts\analyze_resolution.py                              # accuracy by car size, from the saved test predictions
 & $PY scripts\evaluate_negatives.py --partition test          # held-out negatives, once after the freeze
-& $PY scripts\evaluate_oracle.py --partition test --confirm-frozen   # standard Stanford Cars protocol (ground-truth crop); r2 and r3 only, not run for r3-int8
+& $PY scripts\evaluate_oracle.py --partition test --confirm-frozen   # standard Stanford Cars protocol (ground-truth crop); run for r2, r3 and r4, not for r3-int8
 & $PY scripts\compare_runs.py --a ft_ckpt_98b1fb55cc6e_5d755416fd --b ft_ckpt_98b1fb55cc6e_f3734d4f40   # r3-int8: INT8 vs FP32 from the two saved prediction files
 & $PY scripts\report.py --team-id T35 --usns "1RUA24CSE0051,1RUA24CSE0097"
 & $PY scripts\make_figures.py                                    # reports\figures\*.png for the team's report
@@ -187,10 +187,11 @@ foreach ($c in "clean","bright_0.5","bright_1.5","down_0.50","down_0.25","occl_0
 
 The test run is keyed and resumable (`--resume`): if it is interrupted, rerun the same command. Do not re-run
 the test to pick a better-looking result. Test-split use so far, from the files in `reports/`: end to end once per
-iteration, four times in total (r1, r2, r3, r3-int8; `e2e_test_*.json`); the stress subset for the same four
-bundles (`robustness_stress_test_*.json`); the 40 held-out negatives for three (r2, r3, r3-int8;
-`negatives_test_*.json`); the standard-protocol (ground-truth crop) run twice, for the frozen r2 bundle after its
-result was known and for r3 (`oracle_test_*.json`; not re-run for r3-int8, as pre-registered). The status line of
+iteration, five times in total (r1, r2, r3, r3-int8, r4; `e2e_test_*.json`); the stress subset for the same five
+bundles (`robustness_stress_test_*.json`); the 40 held-out negatives for four (r2, r3, r3-int8, r4;
+`negatives_test_*.json`); the standard-protocol (ground-truth crop) run three times, for the frozen r2 bundle after
+its result was known, for r3 and for r4 (`oracle_test_*.json`; not re-run for r3-int8, as pre-registered). r4 ran
+through `scripts/r4_stage_d.py` (README, "Reproduce the Results"). The status line of
 `eval_P5_T35.md` discloses this. `analyze_resolution.py` and `compare_runs.py` read saved predictions and run no
 model. Commit the new `reports/*` files and `eval_P5_T35.md`.
 

@@ -17,7 +17,8 @@ checkout builds.
 **Branch `semevia/v2` (iteration r4, update 2026-11-08).** On this branch the repository holds iteration **r4**:
 a three-network ensemble (ConvNeXt-Base, EfficientNetV2-S, DINOv2 ViT-B/14), log-linear pooling heads, an ONNX
 FP32 encoder, Grad-CAM, an all-vehicles mode and a redesigned page (section 5.7). r4 has been frozen and
-calibrated (bundle `ens_ckpt_109253a42d72_461a1a1755`) and its single test run is in progress. The branch is kept
+calibrated (bundle `ens_ckpt_109253a42d72_461a1a1755`), and its single test run is done (results in
+[eval_P5_T35.md](../eval_P5_T35.md)). The branch is kept
 on the team laptop, not pushed and not merged while hackathon judging runs, and the live site
 <https://semevia.web.app> still serves r3-int8 until the team deploys r4 after judging. Where this document
 describes the live service, it describes r3-int8.
@@ -25,10 +26,10 @@ describes the live service, it describes r3-int8.
 **Rule for this document:** no metric is typed here by hand. Every result lives in a generated file:
 [eval_P5_T35.md](../eval_P5_T35.md) (written by `scripts/report.py`) or the `reports/*.json` file linked
 next to the claim. Counts that are fixed by the data or the design (for example 196 classes) are stated.
-One exception, because r4's test results are not reported yet: section 5.7 copies a few **tune-split** values
-from the `reports/*.json` file named next to each one. They are selection-set numbers (tune chose the epochs,
-detector and fusion), so they are optimistic. No r4 test number appears in this document; r4's test results will
-be in [eval_P5_T35.md](../eval_P5_T35.md) and the generated README results block.
+One exception: section 5.7 copies a few r4 **tune-split** values from the `reports/*.json` file named next to
+each one. They are selection-set numbers (tune chose the epochs, detector and fusion), so they are optimistic. No
+r4 test number appears in this document; r4's test results are in [eval_P5_T35.md](../eval_P5_T35.md) and the
+README "How well it works" table.
 
 ## 1. Problem and goals
 
@@ -554,12 +555,12 @@ r3-int8 decision record and r3 archive `b85ddae` 09:58; INT8 head implementation
 `5b0961a` 10:15; r3-int8's single test run and reports `2e55498` 10:49. More detail:
 [docs/timeline.md](timeline.md).
 
-### 5.7 Iteration r4 (branch `semevia/v2`): three-network ensemble — frozen, test run in progress
+### 5.7 Iteration r4 (branch `semevia/v2`): three-network ensemble — frozen and tested once
 
-**Status.** Frozen and finally calibrated; the single test run is in progress. r4 is not deployed: the live site
-serves r3-int8. No r4 test number exists in this document; r4's test results will be in
-[eval_P5_T35.md](../eval_P5_T35.md) and the generated README results block. All values below are **tune-split**
-values copied from the file named next to them.
+**Status.** Frozen, finally calibrated and run once on the test split after the release rule passed. r4 is not
+deployed: the live site serves r3-int8. No r4 test number is copied into this document; r4's test results are in
+[eval_P5_T35.md](../eval_P5_T35.md) and the README "How well it works" table. All values below are
+**tune-split** values copied from the file named next to them.
 
 **Pre-registration.** "Iteration v2 (r4) decision record" in [NEXT.md](../NEXT.md), written while the members
 were training and before any r4 result existed. It fixes the members and their recipes, the three detector
@@ -612,7 +613,7 @@ hybrid were level, so hybrid stays the production mode, and with weight 0 the se
 above the 772/815 bar. (2) The pipeline checks (full pytest suite, `python -m src.release verify`, the local
 container, and the INT8 hybrid head rebuilt byte-identical inside the Linux container by `src.release
 check-derived`) and (3) the latency rule were run by `scripts/r4_stage_c.py`; its record
-(`C:/semevia/r4_stage_c_result.json`, outside Git) marks both rules as passed. Latency: server p50 1512.7 ms and
+([reports/r4_stage_c_result.json](../reports/r4_stage_c_result.json)) marks both rules as passed. Latency: server p50 1512.7 ms and
 p95 1624.4 ms over 30 tune photos in the container with 2 CPUs
 ([reports/latency_r4_ens_ckpt_109253a42d72_5ec21584b7.json](../reports/latency_r4_ens_ckpt_109253a42d72_5ec21584b7.json);
 measured with the development calibration, which does not change the computation).
@@ -646,8 +647,8 @@ probability threshold alone. The r4 reject rule is therefore in effect the proba
 * The concatenated-embedding head (family i) scored below logit pooling on tune.
 * The similarity reject rule was not selected (above). Issue #1 stays open in substance.
 * The two robustness augmentations were used in every member, and no r4 member was trained without them, so their
-  separate effect is not measured. The test stress conditions will compare r4 with earlier iterations, but that
-  comparison also changes the networks.
+  separate effect is not measured. The test stress conditions compare r4 with earlier iterations
+  ([eval_P5_T35.md](../eval_P5_T35.md), section 5), but that comparison also changes the networks.
 * Grad-CAM maps and the all-vehicles mode are not evaluated against any labelled data; they are explanation and
   convenience features.
 
@@ -893,28 +894,29 @@ r4 decisions (branch `semevia/v2`; the rows above describe r1 to r3-int8 and sta
   ([eval_P5_T35.md](../eval_P5_T35.md), section 4).
 * **Hybrid gain:** whether handcrafted features add anything over the learned embedding is measured, not
   assumed; see the ablations in [eval_P5_T35.md](../eval_P5_T35.md).
-* **Test reuse:** r1, r2, r3 and r3-int8 were each evaluated end to end once on test, so the test split was used
-  end to end four times in total (`reports/e2e_test_*.json`). The 392-image stress subset was run for four
-  bundles (`reports/robustness_stress_test_*.json`) and the 40 held-out negatives for three (r1 had none;
-  `reports/negatives_test_*.json`). The ground-truth-crop protocol was run on test twice
-  (`reports/oracle_test_*.json`): once for the frozen r2 bundle (`8ca670c`) after its result was known, and
-  once for r3 in its test run; it was not re-run for r3-int8. These uses are disclosed in the status line of
+* **Test reuse:** r1, r2, r3, r3-int8 and r4 were each evaluated end to end once on test, so the test split was
+  used end to end five times in total (`reports/e2e_test_*.json`). The 392-image stress subset was run for five
+  bundles (`reports/robustness_stress_test_*.json`) and the 40 held-out negatives for four (r1 had none;
+  `reports/negatives_test_*.json`). The ground-truth-crop protocol was run on test three times
+  (`reports/oracle_test_*.json`): once for the frozen r2 bundle (`8ca670c`) after its result was known, once
+  for r3 in its test run and once for r4 after its freeze; it was not re-run for r3-int8. These uses are disclosed in the status line of
   [eval_P5_T35.md](../eval_P5_T35.md). r2, r3 and r3-int8 were designed after the earlier test results were
   known, and each was pre-registered before its own test run: r2's decision (replace r1 whatever the result) in
   `4043f4e` before `cadcdc3`; r3's tune-split release rule in `794b237` before r3 training, with its outcome
   recorded in `e8ce629` before the test run `357a7cb`; r3-int8's decision record (release whatever the test
-  result once five pipeline checks pass) in `b85ddae` before the test run `2e55498`. All four results are
-  published (sections 5.3 to 5.6). Selection effects across iterations are reduced, not removed.
+  result once five pipeline checks pass) in `b85ddae` before the test run `2e55498`; r4's decision record
+  (section 5.7) before any r4 result existed. All five results are published (sections 5.3 to 5.7 and
+  [eval_P5_T35.md](../eval_P5_T35.md)). Selection effects across iterations are reduced, not removed.
 * **Hosting:** the public URL runs on Google Cloud Run with one minimum instance, which costs money while it
   runs; with no minimum instance the first request after idle would wait for the models to load. A burst of
   users can still get "busy" replies (section 8).
 * Open limitations are also tracked as GitHub issues #1-#5 on the repository.
 * **No GPU on the development laptop:** training ran on a second laptop with an NVIDIA GPU
   ([docs/resource_lock.md](resource_lock.md), `NEXT.md`); serving and all reported latency use CPU.
-* **r4 (branch `semevia/v2`):** not deployed and its test result is pending; its model files have no public URL
+* **r4 (branch `semevia/v2`):** tested once but not deployed; its model files have no public URL
   yet; its hybrid mode equals deep (classical weight 0); its similarity reject rule was not selected, so open-set
   refusal is no stronger by design than r3-int8's; the fine-tuned detector is not used; the service holds both the
-  ONNX and the PyTorch ensemble in memory (the PyTorch copy is for Grad-CAM); the test split will have been used end
+  ONNX and the PyTorch ensemble in memory (the PyTorch copy is for Grad-CAM); the test split has been used end
   to end a fifth time, as pre-registered. Details: [docs/architecture.md](architecture.md), section 8.
 
 ## 11. Ethics and privacy

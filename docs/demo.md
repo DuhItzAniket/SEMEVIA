@@ -18,10 +18,13 @@ Rules for the demo:
   deep and classical heads stay sklearn FP32. r1 (Release `model-v1`), r2 (Release `model-v2`) and r3 FP32 (bundle
   `ft_ckpt_98b1fb55cc6e_5d755416fd`) are superseded and appear under "Model iterations" in `eval_P5_T35.md`; r3
   FP32 also appears, labelled, in the ground-truth-crop table (not re-run for r3-int8) and the INT8-vs-FP32 comparison.
-  Check 3 below confirms that `/readyz` and `eval_P5_T35.md` name the same bundle id.
+  Check 3 below confirms that `/readyz` and `eval_P5_T35.md` name the same bundle id. In this script
+  `eval_P5_T35.md` means the copy on GitHub (branch `semevia/implementation`, generated for r3-int8). The copy on
+  branch `semevia/v2` is generated for r4 (bundle `ens_ckpt_109253a42d72_461a1a1755`), so its bundle id, iteration
+  list, ground-truth-crop table and rule-selected failure cases differ from what this script quotes.
 * **Iteration r4** (branch `semevia/v2`) exists only on the team laptop: not pushed, not merged and not deployed
-  while judging runs. Its test run is in progress, so there is no r4 result to quote. Do not present r4 as the live
-  model. Its new page features have their own walkthrough at the end of this file
+  while judging runs. Its single test run is done; its results are in the `semevia/v2` copy of `eval_P5_T35.md`,
+  which is not on GitHub. Do not present r4 as the live model. Its new page features have their own walkthrough at the end of this file
   ("[r4 walkthrough](#r4-walkthrough-branch-semeviav2-local-only)"), for use after judging or when the team
   chooses to show the branch locally and says so.
 
@@ -141,9 +144,8 @@ flowchart TD
 
 * **Cloud Run URL down, laptop fine**: demo on <http://localhost:8000> on the laptop. Check its `/readyz`
   `bundle_id` first (check 4). If it is the r3-int8 bundle, the demo is unchanged. If it is the r4 bundle, say so:
-  "the public URL is down; this is our local r4 build, whose test result is still being computed", and use the r4
-  walkthrough below. Do not rebuild the local container while the r4 run is going: `scripts/r4_stage_c.py` leaves
-  it running for the later r4 checks. In both cases say that the public
+  "the public URL is down; this is our local r4 build, not the released model", and use the r4 walkthrough below.
+  In both cases say that the public
   URL is down and the demo runs on the local container. After
   judging, check the `semevia` service in project `semevia` (region `asia-south1`) and rerun
   `scripts/check_release.py --url https://semevia.web.app`.
@@ -162,8 +164,9 @@ judging. After judging, set `--min-instances 0` to stop the minimum-instance cos
 ## r4 walkthrough (branch semevia/v2, local only)
 
 Use this only on a container built from branch `semevia/v2` (for example the one the r4 scripts leave on
-<http://localhost:8000>), and say that it is r4, not the live site. r4 has no test result yet: when a number is
-asked for, say that r4's test results will be in `eval_P5_T35.md` once the run finishes, and quote nothing else.
+<http://localhost:8000>), and say that it is r4, not the live site. When a number is asked for, open the
+`semevia/v2` copy of `eval_P5_T35.md` on the laptop (r4's single test run) and read it from the screen; quote
+nothing from memory.
 None of the outcomes below has been recorded for r4 on the example photos; rehearse them and say what the screen
 shows. Panel numbers follow the r4 page.
 
