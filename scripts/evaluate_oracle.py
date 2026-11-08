@@ -41,6 +41,7 @@ def main() -> None:
     ap.add_argument("--confirm-frozen", action="store_true")
     ap.add_argument("--data-root", default=os.environ.get("SEMEVIA_DATA_ROOT"))
     ap.add_argument("--batch", type=int, default=32)
+    ap.add_argument("--threads", type=int, default=4, help="CPU threads for the encoder and heads (recorded in the report)")
     ap.add_argument("--preregistered", default=None,
                     help="NEXT.md decision-record heading that lists this oracle test run (required for --partition test)")
     args = ap.parse_args()
@@ -71,7 +72,10 @@ def main() -> None:
     idx = json.loads((ROOT / "artifacts/manifests/manifest_index.json").read_text(encoding="utf-8"))
     part = idx["partitions"][args.partition]
     recs = read_manifest(ROOT / "artifacts/manifests" / part["file"])
-    pred = Predictor.from_config(rc, ROOT, 4)
+    import torch
+
+    torch.set_num_threads(args.threads)
+    pred = Predictor.from_config(rc, ROOT, args.threads)
     data_root = Path(args.data_root)
 
     def load(r):
@@ -92,7 +96,7 @@ def main() -> None:
             Z["hybrid"].append(pred.score_features("hybrid", L, H))
             if (s // args.batch) % 25 == 0:
                 print(f"  {s + len(cins)}/{len(recs)}", flush=True)
-    out = {"protocol": "standard Stanford Cars classification: ground-truth box crop (margin %.2f), no detector" % margin,
+    out = {"threads": args.threads, "protocol": "standard Stanford Cars classification: ground-truth box crop (margin %.2f), no detector" % margin,
            "partition": args.partition, "bundle_id": manifest["bundle_id"], "encoder_input_size": pred.input_size,
            "encoder_input_sizes": [int(v) for v in pred.sizes], "members": rc.get("members"),
            "encoder_runtime": pred.encoder_runtime, "hybrid_head_runtime": pred.head_runtime.get("hybrid", "sklearn"),
