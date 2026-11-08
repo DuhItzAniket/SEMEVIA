@@ -1,0 +1,87 @@
+{
+ "started": "2026-11-08T03:23:02",
+ "steps": [
+  {
+   "step": "dev_calibration",
+   "exit": 0,
+   "seconds": 1.6
+  },
+  {
+   "step": "promote_sklearn_torch",
+   "exit": 0,
+   "seconds": 8.3
+  },
+  {
+   "step": "onnx_acceptance_reused",
+   "report": "onnx_parity_r4_ckpt_109253a42d72.json",
+   "passed": true
+  },
+  {
+   "step": "int8_study",
+   "exit": 0,
+   "seconds": 5.6
+  },
+  {
+   "step": "promote_runtimes",
+   "exit": 0,
+   "seconds": 8.5
+  },
+  {
+   "step": "int8_parity_tune16",
+   "exit": 0,
+   "passed": true,
+   "junit": {
+    "tests": 1,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+   },
+   "seconds": 41.2,
+   "tail": ".                                                                        [100%]\n1 passed in 39.68s\n"
+  },
+  {
+   "step": "verify",
+   "exit": 0,
+   "seconds": 1.3
+  },
+  {
+   "step": "evaluate_tune",
+   "exit": 0,
+   "seconds": 537.3
+  },
+  {
+   "step": "negatives_tune",
+   "exit": 0,
+   "seconds": 40.3
+  }
+ ],
+ "tag": "ckpt_109253a42d72",
+ "selection": {
+  "eligible_detectors": [
+   "A",
+   "C"
+  ],
+  "detector": "A",
+  "best_hybrid": "hybrid_pool_w0",
+  "best_deep": "deep_pool",
+  "deep_minus_hybrid": 0.0,
+  "production_head": "hybrid_pool_w0",
+  "production_mode": "hybrid",
+  "family": "ii",
+  "served_heads": {
+   "deep": "deep_pool",
+   "hybrid": "hybrid_pool_w0"
+  }
+ },
+ "onnx_encoder_accepted": true,
+ "int8_head_accepted": true,
+ "encoder_runtime": "onnx_fp32",
+ "hybrid_head_runtime": "onnx_int8",
+ "bundle_id": "ens_ckpt_109253a42d72_5ec21584b7",
+ "tune_e2e_production_top1": {
+  "numerator": 778,
+  "denominator": 815
+ },
+ "release_rule_1_passed": true,
+ "finished": "2026-11-08T03:33:48"
+}

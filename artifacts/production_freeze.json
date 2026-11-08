@@ -1,83 +1,512 @@
 {
  "kind": "frozen",
- "created_at": "2026-11-07T04:37:19.161521+00:00",
- "bundle_id_at_freeze": "ft_ckpt_98b1fb55cc6e_0d835360cc",
- "model_fingerprint": "2ef1643c29b6f0f987556aba870db4fa814d7c2cf3789631b53ff71030423cae",
+ "created_at": "2026-11-07T22:16:28.194527+00:00",
+ "bundle_id_at_freeze": "ens_ckpt_109253a42d72_5ec21584b7",
+ "model_fingerprint": "41ce23d8a05dcd691a397d30e2b04af4695e42c858b09e8fb0c061480c565678",
  "production_mode": "hybrid",
- "backbone": "ckpt_98b1fb55cc6e",
- "encoder_runtime": "torch",
+ "backbone": "ckpt_109253a42d72",
+ "encoder_runtime": "onnx_fp32",
  "precision": "fp32",
- "head_sha256": "696ccd3b3d4cd48496029aa1dbd9bd623c4657fdc3cf6d5ae9f322b6f64003eb",
+ "head_sha256": "b30b6bfc0ce62c659edf1709d18a1802b37561ceeb31556fcd6930e47e9f98d3",
  "detector_sha256": "0ebbc80d4a7680d14987a577cd21342b65ecfd94632bd9a8da63ae6417644ee1",
  "hybrid_head_runtime": "onnx_int8",
- "head_int8_sha256": "6acf0061e332561231616b89c7f12b83d393a040bed427ff8e0ac333b0bb4c3f",
+ "head_int8_sha256": "eea3308bb5a0d958711c5c5f9670eb1fafe180a4363bf327cdddad255606a2c9",
  "detector_threshold": 0.25,
  "crop_margin": 0.05,
- "temperature": 0.6584768106219611,
+ "reference_index_sha256": "97563d50dc01ad743901a06bc73daa4242272cd520e456e809bc52c457074d5e",
+ "temperature": 1.0294545852892647,
  "alpha": 0.1,
  "temperature_fit": {
   "population": "tune matched-primary (runtime box IoU >= 0.5)",
   "n": 809,
   "excluded": 6,
-  "nll_raw": 0.4566994023148013,
-  "nll_T": 0.3374327970472546,
-  "ece_raw": 0.13819474701658768,
-  "ece_T": 0.04345540631849275,
+  "nll_raw": 0.21711444784439526,
+  "nll_T": 0.21671549101396723,
+  "ece_raw": 0.028099910269081672,
+  "ece_T": 0.023263520221520805,
   "note": "in-sample on the tune split"
  },
  "reject": {
-  "rule_name": "max calibrated probability < threshold",
-  "threshold": 0.5,
+  "rule_name": "max calibrated probability < threshold OR nearest-reference cosine < similarity_threshold",
+  "threshold": 0.4,
+  "similarity_threshold": -1.0,
   "feasible": true,
+  "rule": "fewest tune negatives accepted subject to >= 95% of correctly classified tune positives accepted; ties: higher retention, lower thresholds",
   "table": [
    {
     "threshold": 0.05,
+    "similarity_threshold": -1.0,
+    "correct_retention": 1.0,
     "known_retention": 0.9950920245398773,
-    "negative_false_acceptance": 0.425
+    "negative_false_acceptance": 0.425,
+    "negatives_accepted": 17
+   },
+   {
+    "threshold": 0.05,
+    "similarity_threshold": 0.28868253,
+    "correct_retention": 0.9948586118251928,
+    "known_retention": 0.9889570552147239,
+    "negative_false_acceptance": 0.3,
+    "negatives_accepted": 12
+   },
+   {
+    "threshold": 0.05,
+    "similarity_threshold": 0.34679975,
+    "correct_retention": 0.9897172236503856,
+    "known_retention": 0.9815950920245399,
+    "negative_false_acceptance": 0.25,
+    "negatives_accepted": 10
+   },
+   {
+    "threshold": 0.05,
+    "similarity_threshold": 0.38834796000000005,
+    "correct_retention": 0.9794344473007712,
+    "known_retention": 0.9705521472392638,
+    "negative_false_acceptance": 0.125,
+    "negatives_accepted": 5
+   },
+   {
+    "threshold": 0.05,
+    "similarity_threshold": 0.41373362,
+    "correct_retention": 0.9691516709511568,
+    "known_retention": 0.9582822085889571,
+    "negative_false_acceptance": 0.075,
+    "negatives_accepted": 3
+   },
+   {
+    "threshold": 0.05,
+    "similarity_threshold": 0.45871255,
+    "correct_retention": 0.9498714652956298,
+    "known_retention": 0.939877300613497,
+    "negative_false_acceptance": 0.025,
+    "negatives_accepted": 1
+   },
+   {
+    "threshold": 0.05,
+    "similarity_threshold": 0.5013896999999999,
+    "correct_retention": 0.8997429305912596,
+    "known_retention": 0.8895705521472392,
+    "negative_false_acceptance": 0.025,
+    "negatives_accepted": 1
    },
    {
     "threshold": 0.1,
-    "known_retention": 0.992638036809816,
-    "negative_false_acceptance": 0.4
+    "similarity_threshold": -1.0,
+    "correct_retention": 1.0,
+    "known_retention": 0.9950920245398773,
+    "negative_false_acceptance": 0.3,
+    "negatives_accepted": 12
+   },
+   {
+    "threshold": 0.1,
+    "similarity_threshold": 0.28868253,
+    "correct_retention": 0.9948586118251928,
+    "known_retention": 0.9889570552147239,
+    "negative_false_acceptance": 0.225,
+    "negatives_accepted": 9
+   },
+   {
+    "threshold": 0.1,
+    "similarity_threshold": 0.34679975,
+    "correct_retention": 0.9897172236503856,
+    "known_retention": 0.9815950920245399,
+    "negative_false_acceptance": 0.225,
+    "negatives_accepted": 9
+   },
+   {
+    "threshold": 0.1,
+    "similarity_threshold": 0.38834796000000005,
+    "correct_retention": 0.9794344473007712,
+    "known_retention": 0.9705521472392638,
+    "negative_false_acceptance": 0.1,
+    "negatives_accepted": 4
+   },
+   {
+    "threshold": 0.1,
+    "similarity_threshold": 0.41373362,
+    "correct_retention": 0.9691516709511568,
+    "known_retention": 0.9582822085889571,
+    "negative_false_acceptance": 0.05,
+    "negatives_accepted": 2
+   },
+   {
+    "threshold": 0.1,
+    "similarity_threshold": 0.45871255,
+    "correct_retention": 0.9498714652956298,
+    "known_retention": 0.939877300613497,
+    "negative_false_acceptance": 0.025,
+    "negatives_accepted": 1
+   },
+   {
+    "threshold": 0.1,
+    "similarity_threshold": 0.5013896999999999,
+    "correct_retention": 0.8997429305912596,
+    "known_retention": 0.8895705521472392,
+    "negative_false_acceptance": 0.025,
+    "negatives_accepted": 1
    },
    {
     "threshold": 0.15,
+    "similarity_threshold": -1.0,
+    "correct_retention": 1.0,
+    "known_retention": 0.9950920245398773,
+    "negative_false_acceptance": 0.175,
+    "negatives_accepted": 7
+   },
+   {
+    "threshold": 0.15,
+    "similarity_threshold": 0.28868253,
+    "correct_retention": 0.9948586118251928,
     "known_retention": 0.9889570552147239,
-    "negative_false_acceptance": 0.375
+    "negative_false_acceptance": 0.15,
+    "negatives_accepted": 6
+   },
+   {
+    "threshold": 0.15,
+    "similarity_threshold": 0.34679975,
+    "correct_retention": 0.9897172236503856,
+    "known_retention": 0.9815950920245399,
+    "negative_false_acceptance": 0.15,
+    "negatives_accepted": 6
+   },
+   {
+    "threshold": 0.15,
+    "similarity_threshold": 0.38834796000000005,
+    "correct_retention": 0.9794344473007712,
+    "known_retention": 0.9705521472392638,
+    "negative_false_acceptance": 0.075,
+    "negatives_accepted": 3
+   },
+   {
+    "threshold": 0.15,
+    "similarity_threshold": 0.41373362,
+    "correct_retention": 0.9691516709511568,
+    "known_retention": 0.9582822085889571,
+    "negative_false_acceptance": 0.05,
+    "negatives_accepted": 2
+   },
+   {
+    "threshold": 0.15,
+    "similarity_threshold": 0.45871255,
+    "correct_retention": 0.9498714652956298,
+    "known_retention": 0.939877300613497,
+    "negative_false_acceptance": 0.025,
+    "negatives_accepted": 1
+   },
+   {
+    "threshold": 0.15,
+    "similarity_threshold": 0.5013896999999999,
+    "correct_retention": 0.8997429305912596,
+    "known_retention": 0.8895705521472392,
+    "negative_false_acceptance": 0.025,
+    "negatives_accepted": 1
    },
    {
     "threshold": 0.2,
-    "known_retention": 0.9828220858895705,
-    "negative_false_acceptance": 0.35
+    "similarity_threshold": -1.0,
+    "correct_retention": 1.0,
+    "known_retention": 0.9950920245398773,
+    "negative_false_acceptance": 0.15,
+    "negatives_accepted": 6
+   },
+   {
+    "threshold": 0.2,
+    "similarity_threshold": 0.28868253,
+    "correct_retention": 0.9948586118251928,
+    "known_retention": 0.9889570552147239,
+    "negative_false_acceptance": 0.125,
+    "negatives_accepted": 5
+   },
+   {
+    "threshold": 0.2,
+    "similarity_threshold": 0.34679975,
+    "correct_retention": 0.9897172236503856,
+    "known_retention": 0.9815950920245399,
+    "negative_false_acceptance": 0.125,
+    "negatives_accepted": 5
+   },
+   {
+    "threshold": 0.2,
+    "similarity_threshold": 0.38834796000000005,
+    "correct_retention": 0.9794344473007712,
+    "known_retention": 0.9705521472392638,
+    "negative_false_acceptance": 0.05,
+    "negatives_accepted": 2
+   },
+   {
+    "threshold": 0.2,
+    "similarity_threshold": 0.41373362,
+    "correct_retention": 0.9691516709511568,
+    "known_retention": 0.9582822085889571,
+    "negative_false_acceptance": 0.025,
+    "negatives_accepted": 1
+   },
+   {
+    "threshold": 0.2,
+    "similarity_threshold": 0.45871255,
+    "correct_retention": 0.9498714652956298,
+    "known_retention": 0.939877300613497,
+    "negative_false_acceptance": 0.025,
+    "negatives_accepted": 1
+   },
+   {
+    "threshold": 0.2,
+    "similarity_threshold": 0.5013896999999999,
+    "correct_retention": 0.8997429305912596,
+    "known_retention": 0.8895705521472392,
+    "negative_false_acceptance": 0.025,
+    "negatives_accepted": 1
    },
    {
     "threshold": 0.25,
+    "similarity_threshold": -1.0,
+    "correct_retention": 1.0,
+    "known_retention": 0.9938650306748467,
+    "negative_false_acceptance": 0.1,
+    "negatives_accepted": 4
+   },
+   {
+    "threshold": 0.25,
+    "similarity_threshold": 0.28868253,
+    "correct_retention": 0.9948586118251928,
+    "known_retention": 0.9877300613496932,
+    "negative_false_acceptance": 0.1,
+    "negatives_accepted": 4
+   },
+   {
+    "threshold": 0.25,
+    "similarity_threshold": 0.34679975,
+    "correct_retention": 0.9897172236503856,
     "known_retention": 0.9815950920245399,
-    "negative_false_acceptance": 0.225
+    "negative_false_acceptance": 0.1,
+    "negatives_accepted": 4
+   },
+   {
+    "threshold": 0.25,
+    "similarity_threshold": 0.38834796000000005,
+    "correct_retention": 0.9794344473007712,
+    "known_retention": 0.9705521472392638,
+    "negative_false_acceptance": 0.05,
+    "negatives_accepted": 2
+   },
+   {
+    "threshold": 0.25,
+    "similarity_threshold": 0.41373362,
+    "correct_retention": 0.9691516709511568,
+    "known_retention": 0.9582822085889571,
+    "negative_false_acceptance": 0.025,
+    "negatives_accepted": 1
+   },
+   {
+    "threshold": 0.25,
+    "similarity_threshold": 0.45871255,
+    "correct_retention": 0.9498714652956298,
+    "known_retention": 0.939877300613497,
+    "negative_false_acceptance": 0.025,
+    "negatives_accepted": 1
+   },
+   {
+    "threshold": 0.25,
+    "similarity_threshold": 0.5013896999999999,
+    "correct_retention": 0.8997429305912596,
+    "known_retention": 0.8895705521472392,
+    "negative_false_acceptance": 0.025,
+    "negatives_accepted": 1
    },
    {
     "threshold": 0.3,
-    "known_retention": 0.9742331288343559,
-    "negative_false_acceptance": 0.175
+    "similarity_threshold": -1.0,
+    "correct_retention": 0.9974293059125964,
+    "known_retention": 0.9901840490797545,
+    "negative_false_acceptance": 0.1,
+    "negatives_accepted": 4
+   },
+   {
+    "threshold": 0.3,
+    "similarity_threshold": 0.28868253,
+    "correct_retention": 0.993573264781491,
+    "known_retention": 0.9852760736196319,
+    "negative_false_acceptance": 0.1,
+    "negatives_accepted": 4
+   },
+   {
+    "threshold": 0.3,
+    "similarity_threshold": 0.34679975,
+    "correct_retention": 0.9897172236503856,
+    "known_retention": 0.9803680981595092,
+    "negative_false_acceptance": 0.1,
+    "negatives_accepted": 4
+   },
+   {
+    "threshold": 0.3,
+    "similarity_threshold": 0.38834796000000005,
+    "correct_retention": 0.9794344473007712,
+    "known_retention": 0.9693251533742331,
+    "negative_false_acceptance": 0.05,
+    "negatives_accepted": 2
+   },
+   {
+    "threshold": 0.3,
+    "similarity_threshold": 0.41373362,
+    "correct_retention": 0.9691516709511568,
+    "known_retention": 0.9582822085889571,
+    "negative_false_acceptance": 0.025,
+    "negatives_accepted": 1
+   },
+   {
+    "threshold": 0.3,
+    "similarity_threshold": 0.45871255,
+    "correct_retention": 0.9498714652956298,
+    "known_retention": 0.939877300613497,
+    "negative_false_acceptance": 0.025,
+    "negatives_accepted": 1
+   },
+   {
+    "threshold": 0.3,
+    "similarity_threshold": 0.5013896999999999,
+    "correct_retention": 0.8997429305912596,
+    "known_retention": 0.8895705521472392,
+    "negative_false_acceptance": 0.025,
+    "negatives_accepted": 1
    },
    {
     "threshold": 0.4,
-    "known_retention": 0.9607361963190184,
-    "negative_false_acceptance": 0.15
+    "similarity_threshold": -1.0,
+    "correct_retention": 0.993573264781491,
+    "known_retention": 0.9852760736196319,
+    "negative_false_acceptance": 0.025,
+    "negatives_accepted": 1
+   },
+   {
+    "threshold": 0.4,
+    "similarity_threshold": 0.28868253,
+    "correct_retention": 0.9897172236503856,
+    "known_retention": 0.9803680981595092,
+    "negative_false_acceptance": 0.025,
+    "negatives_accepted": 1
+   },
+   {
+    "threshold": 0.4,
+    "similarity_threshold": 0.34679975,
+    "correct_retention": 0.9858611825192802,
+    "known_retention": 0.9766871165644172,
+    "negative_false_acceptance": 0.025,
+    "negatives_accepted": 1
+   },
+   {
+    "threshold": 0.4,
+    "similarity_threshold": 0.38834796000000005,
+    "correct_retention": 0.9755784061696658,
+    "known_retention": 0.9656441717791411,
+    "negative_false_acceptance": 0.025,
+    "negatives_accepted": 1
+   },
+   {
+    "threshold": 0.4,
+    "similarity_threshold": 0.41373362,
+    "correct_retention": 0.967866323907455,
+    "known_retention": 0.9570552147239264,
+    "negative_false_acceptance": 0.025,
+    "negatives_accepted": 1
+   },
+   {
+    "threshold": 0.4,
+    "similarity_threshold": 0.45871255,
+    "correct_retention": 0.9485861182519281,
+    "known_retention": 0.9386503067484663,
+    "negative_false_acceptance": 0.025,
+    "negatives_accepted": 1
+   },
+   {
+    "threshold": 0.4,
+    "similarity_threshold": 0.5013896999999999,
+    "correct_retention": 0.8997429305912596,
+    "known_retention": 0.8895705521472392,
+    "negative_false_acceptance": 0.025,
+    "negatives_accepted": 1
    },
    {
     "threshold": 0.5,
-    "known_retention": 0.947239263803681,
-    "negative_false_acceptance": 0.1
+    "similarity_threshold": -1.0,
+    "correct_retention": 0.993573264781491,
+    "known_retention": 0.9840490797546012,
+    "negative_false_acceptance": 0.025,
+    "negatives_accepted": 1
+   },
+   {
+    "threshold": 0.5,
+    "similarity_threshold": 0.28868253,
+    "correct_retention": 0.9897172236503856,
+    "known_retention": 0.9791411042944785,
+    "negative_false_acceptance": 0.025,
+    "negatives_accepted": 1
+   },
+   {
+    "threshold": 0.5,
+    "similarity_threshold": 0.34679975,
+    "correct_retention": 0.9858611825192802,
+    "known_retention": 0.9754601226993865,
+    "negative_false_acceptance": 0.025,
+    "negatives_accepted": 1
+   },
+   {
+    "threshold": 0.5,
+    "similarity_threshold": 0.38834796000000005,
+    "correct_retention": 0.9755784061696658,
+    "known_retention": 0.9644171779141104,
+    "negative_false_acceptance": 0.025,
+    "negatives_accepted": 1
+   },
+   {
+    "threshold": 0.5,
+    "similarity_threshold": 0.41373362,
+    "correct_retention": 0.967866323907455,
+    "known_retention": 0.9570552147239264,
+    "negative_false_acceptance": 0.025,
+    "negatives_accepted": 1
+   },
+   {
+    "threshold": 0.5,
+    "similarity_threshold": 0.45871255,
+    "correct_retention": 0.9485861182519281,
+    "known_retention": 0.9386503067484663,
+    "negative_false_acceptance": 0.025,
+    "negatives_accepted": 1
+   },
+   {
+    "threshold": 0.5,
+    "similarity_threshold": 0.5013896999999999,
+    "correct_retention": 0.8997429305912596,
+    "known_retention": 0.8895705521472392,
+    "negative_false_acceptance": 0.025,
+    "negatives_accepted": 1
    }
   ],
   "negatives_used": true,
-  "rule": "minimise negative false acceptance subject to known retention >= target",
-  "known_retention_target": 0.9
+  "similarity_grid": {
+   "quantiles_of_correct_tune_positives": [
+    0.005,
+    0.01,
+    0.02,
+    0.03,
+    0.05,
+    0.1
+   ],
+   "values": [
+    -1.0,
+    0.28868253,
+    0.34679975,
+    0.38834796000000005,
+    0.41373362,
+    0.45871255,
+    0.5013896999999999
+   ]
+  },
+  "correct_retention_target": 0.95
  },
  "tune_predictions": {
-  "file": "e2e_tune_clean_0f54c77a26_ft_ckpt_98b1fb55cc6e_0d835360cc.jsonl",
-  "sha256": "126f760394cf2b42caf756facc616e71fcdfa1eb53961384e0cd3478a35d4ce1",
+  "file": "e2e_tune_clean_0f54c77a26_ens_ckpt_109253a42d72_5ec21584b7.jsonl",
+  "sha256": "57c7ace7c79d33fa3e81cda11844ada4578ad1116ce4239e7fb7e2ae2e88405c",
   "count": 815
  },
  "label_order": "class_id 0..195 (original_class_id - 1)",

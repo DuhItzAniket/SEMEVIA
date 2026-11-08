@@ -1,0 +1,109 @@
+{
+ "partition": "test",
+ "bundle_id": "ens_ckpt_109253a42d72_461a1a1755",
+ "predictions_file": "e2e_test_clean_5eb7f61508_ens_ckpt_109253a42d72_461a1a1755.jsonl",
+ "definition": "end-to-end: runtime box IoU >= 0.5 with the annotation and true class in top-k; denominator = all images in the group",
+ "width_bins": [
+  "under 150 px",
+  "150-299 px",
+  "300-499 px",
+  "500 px and over"
+ ],
+ "by_box_width": {
+  "deep": {
+   "under 150 px": {
+    "count": 102,
+    "top1": 78,
+    "top5": 84,
+    "top1_rate": 0.7647058823529411,
+    "top5_rate": 0.8235294117647058
+   },
+   "150-299 px": {
+    "count": 1609,
+    "top1": 1525,
+    "top5": 1593,
+    "top1_rate": 0.9477936606587943,
+    "top5_rate": 0.9900559353635798
+   },
+   "300-499 px": {
+    "count": 2173,
+    "top1": 2054,
+    "top5": 2141,
+    "top1_rate": 0.9452369995398067,
+    "top5_rate": 0.9852738150023009
+   },
+   "500 px and over": {
+    "count": 4157,
+    "top1": 3957,
+    "top5": 4121,
+    "top1_rate": 0.9518883810440222,
+    "top5_rate": 0.991339908587924
+   }
+  },
+  "hybrid": {
+   "under 150 px": {
+    "count": 102,
+    "top1": 78,
+    "top5": 84,
+    "top1_rate": 0.7647058823529411,
+    "top5_rate": 0.8235294117647058
+   },
+   "150-299 px": {
+    "count": 1609,
+    "top1": 1525,
+    "top5": 1594,
+    "top1_rate": 0.9477936606587943,
+    "top5_rate": 0.9906774394033562
+   },
+   "300-499 px": {
+    "count": 2173,
+    "top1": 2054,
+    "top5": 2141,
+    "top1_rate": 0.9452369995398067,
+    "top5_rate": 0.9852738150023009
+   },
+   "500 px and over": {
+    "count": 4157,
+    "top1": 3957,
+    "top5": 4121,
+    "top1_rate": 0.9518883810440222,
+    "top5_rate": 0.991339908587924
+   }
+  }
+ },
+ "by_natural_occlusion": {
+  "deep": {
+   "none": {
+    "count": 56,
+    "top1": 54,
+    "top5": 54,
+    "top1_rate": 0.9642857142857143,
+    "top5_rate": 0.9642857142857143
+   },
+   "partial": {
+    "count": 4,
+    "top1": 4,
+    "top5": 4,
+    "top1_rate": 1.0,
+    "top5_rate": 1.0
+   }
+  },
+  "hybrid": {
+   "none": {
+    "count": 56,
+    "top1": 54,
+    "top5": 54,
+    "top1_rate": 0.9642857142857143,
+    "top5_rate": 0.9642857142857143
+   },
+   "partial": {
+    "count": 4,
+    "top1": 4,
+    "top5": 4,
+    "top1_rate": 1.0,
+    "top5_rate": 1.0
+   }
+  }
+ },
+ "occlusion_note": "Labelled sample from reports/viewpoint_labels.csv (team review pending); groups are tiny and descriptive only."
+}

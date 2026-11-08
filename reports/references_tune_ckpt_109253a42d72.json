@@ -1,0 +1,21 @@
+{
+ "index_id": "refidx_e82488b56331",
+ "entries": 588,
+ "embedding_version": "ens3_pool3840_ckpt_109253a42d72|crop_squash384_bilinear_imagenetnorm_v1+crop_squash384_bilinear_imagenetnorm_v1+crop_squash336_bilinear_imagenetnorm_v1|fp32",
+ "population": {
+  "partition": "tune",
+  "count": 815,
+  "crops": "annotation"
+ },
+ "nearest_reference_same_class": {
+  "numerator": 772,
+  "denominator": 815,
+  "value": 0.947239263803681
+ },
+ "any_of_three_same_class": {
+  "numerator": 792,
+  "denominator": 815,
+  "value": 0.9717791411042945
+ },
+ "note": "Descriptive retrieval diagnostic; references are illustrations, not identity evidence."
+}

@@ -1,0 +1,107 @@
+{
+ "started": "2026-11-08T03:57:46",
+ "steps": [
+  {
+   "step": "verify",
+   "exit": 0,
+   "seconds": 1.4
+  },
+  {
+   "step": "container_rebuild_reload",
+   "exit": 0,
+   "seconds": 78.8
+  },
+  {
+   "step": "evaluate_test",
+   "exit": 0,
+   "seconds": 5335.5
+  },
+  {
+   "step": "stress_clean",
+   "exit": 0,
+   "seconds": 272.5
+  },
+  {
+   "step": "stress_bright_0.5",
+   "exit": 0,
+   "seconds": 287.1
+  },
+  {
+   "step": "stress_bright_1.5",
+   "exit": 0,
+   "seconds": 271.4
+  },
+  {
+   "step": "stress_down_0.50",
+   "exit": 0,
+   "seconds": 270.2
+  },
+  {
+   "step": "stress_down_0.25",
+   "exit": 0,
+   "seconds": 266.5
+  },
+  {
+   "step": "stress_occl_0.15",
+   "exit": 0,
+   "seconds": 269.1
+  },
+  {
+   "step": "stress_occl_0.30",
+   "exit": 0,
+   "seconds": 266.0
+  },
+  {
+   "step": "robustness_report",
+   "exit": 0,
+   "seconds": 0.1
+  },
+  {
+   "step": "negatives_test",
+   "exit": 0,
+   "seconds": 36.8
+  }
+ ],
+ "resumed_from_container": true,
+ "final_bundle": "ens_ckpt_109253a42d72_461a1a1755",
+ "readyz_final": {
+  "ready": true,
+  "bundle_id": "ens_ckpt_109253a42d72_461a1a1755",
+  "warmup_ms": 18226.6,
+  "detector": "yolo11n:0ebbc80d4a76",
+  "recognition": true,
+  "recognition_reason": null,
+  "modes": [
+   "classical",
+   "deep",
+   "hybrid"
+  ],
+  "production_mode": "hybrid",
+  "calibration_kind": "final",
+  "backbone": "fine-tuned three-model ensemble: ConvNeXt-Base 384 px (convnext_b_r4, tune top-1 0.9558) + EfficientNetV2-S 384 px (effv2s_r4, tune top-1 0.9546) + DINOv2 ViT-B/14 336 px (dinov2_b_r4, tune top-1 0.9534)",
+  "references": true,
+  "references_reason": null,
+  "encoder_runtime": "onnx_fp32",
+  "encoder_precision": "fp32",
+  "head_runtime": {
+   "classical": "sklearn",
+   "deep": "sklearn",
+   "hybrid": "onnx_int8"
+  },
+  "head_int8_sha256": "eea3308bb5a0",
+  "model_fingerprint": "41ce23d8a05d",
+  "members": [
+   "convnext_base",
+   "efficientnet_v2_s",
+   "dinov2_vitb14"
+  ],
+  "features": {
+   "explain": true,
+   "all_vehicles": true,
+   "max_vehicles": 6
+  },
+  "app_version": "0.4.0-dev"
+ },
+ "container_final_ok": true,
+ "finished": "2026-11-08T06:01:01"
+}

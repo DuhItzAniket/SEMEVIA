@@ -1,0 +1,74 @@
+{
+ "mode": "hybrid",
+ "backbone": "ckpt_109253a42d72",
+ "population": {
+  "partition": "tune",
+  "count": 815,
+  "crops": "annotation"
+ },
+ "method": "logistic coefficients copied to ONNX MatMul+Add after the unchanged FP32 fusion transform; onnxruntime quantize_dynamic, INT8 weights (MatMulInteger)",
+ "inference": "row_wise",
+ "int8_graph_ops": [
+  "Add",
+  "Cast",
+  "DynamicQuantizeLinear",
+  "MatMulInteger",
+  "Mul"
+ ],
+ "int8_sha256": "eea3308bb5a0d958711c5c5f9670eb1fafe180a4363bf327cdddad255606a2c9",
+ "source_head_sha256": "b30b6bfc0ce62c659edf1709d18a1802b37561ceeb31556fcd6930e47e9f98d3",
+ "recipe": "logistic coefficients -> ONNX MatMul+Add (opset 17, IR 10); onnxruntime quantize_dynamic QInt8 per-tensor weights (MatMulInteger); onnx 1.23.2 / onnxruntime 1.31.1",
+ "fp32_parity_vs_sklearn": {
+  "max_abs_centered_logit_diff": 3.5000348557190364e-06,
+  "max_abs_prob_diff": 5.341689067739352e-07,
+  "passes_atol_1e-4": true,
+  "top1_agreement": 1.0
+ },
+ "accuracy": {
+  "sklearn_fp32": {
+   "tune_top1": 0.9619631901840491,
+   "tune_top5": 1.0
+  },
+  "onnx_fp32": {
+   "tune_top1": 0.9619631901840491,
+   "tune_top5": 1.0
+  },
+  "onnx_int8": {
+   "tune_top1": 0.9619631901840491,
+   "tune_top5": 1.0
+  }
+ },
+ "int8_vs_fp32": {
+  "top1_agreement": 1.0,
+  "max_abs_centered_logit_diff": 0.05810774141488728,
+  "mean_abs_centered_logit_diff": 0.009800236096524906
+ },
+ "row_vs_batch_int8_max_abs_centered_logit_diff": 0.07584915695146499,
+ "size_bytes": {
+  "onnx_fp32": 3011514,
+  "onnx_int8": 754192,
+  "sklearn_joblib_whole_head_incl_pca": 6025168
+ },
+ "latency_single_row_head_only": {
+  "onnx_fp32": {
+   "p50_ms": 0.036900004488416016,
+   "p95_ms": 0.03972001068177632,
+   "runs": 200
+  },
+  "onnx_int8": {
+   "p50_ms": 0.019400002202019095,
+   "p95_ms": 0.023200002033263445,
+   "runs": 200
+  },
+  "sklearn_fp32_linear": {
+   "p50_ms": 0.22839999292045832,
+   "p95_ms": 0.4391199938254429,
+   "runs": 200
+  },
+  "threads": 2,
+  "hardware": "Intel(R) Core(TM) i7-14650HX CPU, 2 torch threads, 24 logical cores"
+ },
+ "note": "The head is a tiny part of end-to-end time; no meaningful end-to-end speed gain is claimed from it. INT8 results depend on the CPU instruction set; measured on the hardware above.",
+ "int8_top1_drop_pp": 0.0,
+ "int8_passes_policy": true
+}

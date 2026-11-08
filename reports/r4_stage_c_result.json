@@ -1,0 +1,90 @@
+{
+ "started": "2026-11-08T03:34:06",
+ "pytest_full": {
+  "exit": 0,
+  "seconds": 238.8,
+  "tail": "........................................................................ [ 57%]\n.....................................................                    [100%]\n125 passed in 237.13s (0:03:57)\n"
+ },
+ "pytest_counts": {
+  "tests": 125,
+  "failures": 0,
+  "errors": 0,
+  "skipped": 0
+ },
+ "pytest_ok": true,
+ "verify": {
+  "exit": 0,
+  "seconds": 1.4,
+  "tail": "all release assets verified\n"
+ },
+ "verify_ok": true,
+ "docker_build": {
+  "exit": 0,
+  "tail": "\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501 8.9/8.9 MB 8.3 MB/s eta 0:00:00\n#13 2.718 Downloading ml_dtypes-0.6.0-cp311-cp311-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl (412 kB)\n#13 2.755    \u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501 412.0/412.0 kB 12.3 MB/s eta 0:00:00\n#13 3.325 Installing collected packages: ml_dtypes, onnx\n#13 3.848 Successfully installed ml_dtypes-0.6.0 onnx-1.23.2\n#13 3.848 WARNING: Running pip as the 'root' user can result in broken permissions and conflicting behaviour with the system package manager. It is recommended to use a virtual environment instead: https://pip.pypa.io/warnings/venv\n#13 4.052 \n#13 4.052 [notice] A new release of pip is available: 24.0 -> 26.3\n#13 4.052 [notice] To update, run: pip install --upgrade pip\n#13 4.415 onnx 1.23.2\n#13 DONE 4.5s\n\n#14 [ 8/14] COPY src ./src\n#14 DONE 0.0s\n\n#15 [ 9/14] COPY app ./app\n#15 DONE 0.0s\n\n#16 [10/14] COPY configs ./configs\n#16 DONE 0.0s\n\n#17 [11/14] COPY artifacts ./artifacts\n#17 DONE 3.9s\n\n#18 [12/14] COPY reports ./reports\n#18 DONE 0.4s\n\n#19 [13/14] RUN python -m src.release fetch && python -m src.release verify && python -m src.release check-derived\n#19 0.690 ok (present) yolo11n.pt\n#19 1.129 ok (present) backbone_ckpt_109253a42d72.pth\n#19 1.131 ok (present) head_classical.joblib\n#19 1.135 ok (present) head_deep.joblib\n#19 1.139 ok (present) head_hybrid.joblib\n#19 1.140 ok (present) head_hybrid_int8.onnx\n#19 1.575 ok (present) encoder_fp32.onnx\n#19 1.578 ok (present) reference_index.npz\n#19 1.578 ok (present) reference_index.json\n#19 1.578 ok (present) development_calibration.json\n#19 2.525 all release assets verified\n#19 3.652 WARNING:root:Please consider to run pre-processing before quantization. Refer to example: https://github.com/microsoft/onnxruntime-inference-examples/blob/main/quantization/image_classification/cpu/ReadMe.md \n#19 3.679 check-derived head_hybrid_int8.onnx: rebuilt eea3308bb5a0d958711c5c5f9670eb1fafe180a4363bf327cdddad255606a2c9, manifest eea3308bb5a0d958711c5c5f9670eb1fafe180a4363bf327cdddad255606a2c9\n#19 3.679 derived assets reproduce exactly\n#19 DONE 3.9s\n\n#20 [14/14] RUN useradd --create-home --uid 1000 semevia && chown -R semevia /srv\n#20 DONE 10.7s\n\n#21 exporting to image\n#21 exporting layers\n#21 exporting layers 58.9s done\n#21 exporting manifest sha256:77729612ab882ae45ef6e4b3c615ad7b985e0be3bc2ca9cb76f0fa326dd54b70 0.0s done\n#21 exporting config sha256:80f3405e282f0286297b98630f9c2bd815c6dbb8e191986e79ccb0a4fa9c0a04 0.0s done\n#21 exporting attestation manifest sha256:15d417ff67d3f2565faaba9f24233c022ead39c49f80914f97e650a528e5bd47 0.0s done\n#21 exporting manifest list sha256:ce60fe37ee16e44e7a033b6a20fbddfa537af867c9cd59231e9fcd52e22a147a 0.0s done\n#21 naming to docker.io/library/semevia:local done\n#21 unpacking to docker.io/library/semevia:local\n#21 unpacking to docker.io/library/semevia:local 30.9s done\n#21 DONE 89.9s\n\n#22 resolving provenance for metadata file\n#22 DONE 0.2s\n Image semevia:local Building \n Image semevia:local Built \n"
+ },
+ "docker_up": {
+  "exit": 0,
+  "tail": " Network semevia_default Creating \n Network semevia_default Creating \n Network semevia_default Created \n Network semevia_default Created \n Container semevia-semevia-1 Creating \n Container semevia-semevia-1 Created \n Container semevia-semevia-1 Starting \n Container semevia-semevia-1 Started \n"
+ },
+ "readyz": {
+  "ready": true,
+  "bundle_id": "ens_ckpt_109253a42d72_5ec21584b7",
+  "warmup_ms": 21161.0,
+  "detector": "yolo11n:0ebbc80d4a76",
+  "recognition": true,
+  "recognition_reason": null,
+  "modes": [
+   "classical",
+   "deep",
+   "hybrid"
+  ],
+  "production_mode": "hybrid",
+  "calibration_kind": "development",
+  "backbone": "fine-tuned three-model ensemble: ConvNeXt-Base 384 px (convnext_b_r4, tune top-1 0.9558) + EfficientNetV2-S 384 px (effv2s_r4, tune top-1 0.9546) + DINOv2 ViT-B/14 336 px (dinov2_b_r4, tune top-1 0.9534)",
+  "references": true,
+  "references_reason": null,
+  "encoder_runtime": "onnx_fp32",
+  "encoder_precision": "fp32",
+  "head_runtime": {
+   "classical": "sklearn",
+   "deep": "sklearn",
+   "hybrid": "onnx_int8"
+  },
+  "head_int8_sha256": "eea3308bb5a0",
+  "model_fingerprint": null,
+  "members": [
+   "convnext_base",
+   "efficientnet_v2_s",
+   "dinov2_vitb14"
+  ],
+  "features": {
+   "explain": true,
+   "all_vehicles": true,
+   "max_vehicles": 6
+  },
+  "app_version": "0.4.0-dev"
+ },
+ "startup_seconds": 50.1,
+ "check_derived_in_container": {
+  "exit": 0,
+  "seconds": 1.9,
+  "tail": "check-derived head_hybrid_int8.onnx: rebuilt eea3308bb5a0d958711c5c5f9670eb1fafe180a4363bf327cdddad255606a2c9, manifest eea3308bb5a0d958711c5c5f9670eb1fafe180a4363bf327cdddad255606a2c9\nderived assets reproduce exactly\nWARNING:root:Please consider to run pre-processing before quantization. Refer to example: https://github.com/microsoft/onnxruntime-inference-examples/blob/main/quantization/image_classification/cpu/ReadMe.md \n"
+ },
+ "int8_linux_byte_identical": true,
+ "latency": {
+  "server_ms": {
+   "p50": 1512.6999999999998,
+   "p95": 1624.4,
+   "max": 1700.8
+  },
+  "client_ms": {
+   "p50": 1531.65,
+   "p95": 1641.2
+  },
+  "passed": true
+ },
+ "docker_stats": "{\"BlockIO\":\"941MB / 176kB\",\"CPUPerc\":\"81.74%\",\"Container\":\"6d62198370cec90e487ad40f18bf05947bf1300fe3a1c4d2c3208bfc4d85f118\",\"ID\":\"6d62198370ce\",\"MemPerc\":\"76.99%\",\"MemUsage\":\"3.079GiB / 4GiB\",\"Name\":\"semevia-semevia-1\",\"NetIO\":\"3.05MB / 303kB\",\"PIDs\":\"11\"}",
+ "rule_2_passed": true,
+ "rule_3_passed": true,
+ "finished": "2026-11-08T03:46:25"
+}

@@ -1,0 +1,388 @@
+{
+ "partition": "test",
+ "bundle_id": "ens_ckpt_109253a42d72_461a1a1755",
+ "predictions_file": "e2e_test_clean_5eb7f61508_ens_ckpt_109253a42d72_461a1a1755.jsonl",
+ "population": {
+  "count": 8041,
+  "manifest_sha256": "5eb7f6150857e11078a7ff50d08d5905badcd259d2159187a4c27cf5412cb531"
+ },
+ "production_mode": "hybrid",
+ "temperature": 1.0294545852892647,
+ "calibration_bundle": "cal_27205d54f127",
+ "served_heads": {
+  "deep": "deep_pool",
+  "hybrid": "hybrid_pool_w0"
+ },
+ "hybrid_head_runtime": "onnx_int8",
+ "encoder_runtime": "onnx_fp32",
+ "consistency": "end-to-end top-1/top-5 numerators of all modes and the raw ECE equal those in reports/e2e_test_ens_ckpt_109253a42d72_461a1a1755.json",
+ "bootstrap": {
+  "resamples": 2000,
+  "seed": 20261107,
+  "method": "image-level percentile bootstrap",
+  "classical_top1": {
+   "value": 0.06305185922148987,
+   "ci95": [
+    0.05807735356298968,
+    0.06827509016291507
+   ]
+  },
+  "classical_top5": {
+   "value": 0.14824026862330555,
+   "ci95": [
+    0.1405266757865937,
+    0.15582638975251834
+   ]
+  },
+  "deep_top1": {
+   "value": 0.9468971520955105,
+   "ci95": [
+    0.9420470090784728,
+    0.9518716577540107
+   ]
+  },
+  "deep_top5": {
+   "value": 0.9873150105708245,
+   "ci95": [
+    0.9848277577415744,
+    0.9896779007586121
+   ]
+  },
+  "hybrid_top1": {
+   "value": 0.9468971520955105,
+   "ci95": [
+    0.9420470090784728,
+    0.9518716577540107
+   ]
+  },
+  "hybrid_top5": {
+   "value": 0.987439373212287,
+   "ci95": [
+    0.9849521203830369,
+    0.9898053724661111
+   ]
+  },
+  "deep_minus_hybrid_top1": {
+   "value": 0.0,
+   "ci95": [
+    0.0,
+    0.0
+   ],
+   "includes_zero": true,
+   "top1_agreement": 0.9998748748748749,
+   "scored_in_both": 7992,
+   "same_fused_model": true,
+   "same_head_file": true
+  }
+ },
+ "confusions": {
+  "mode": "hybrid",
+  "population": "correctly localised images (box IoU >= 0.5) with a wrong top-1",
+  "wrong": 357,
+  "by_kind": {
+   "same make, other model": 237,
+   "same family, other model year": 41,
+   "different make": 40,
+   "badge-engineered twin": 39
+  },
+  "top_pairs": [
+   {
+    "true": "Chevrolet Express Van 2007",
+    "predicted": "Chevrolet Express Cargo Van 2007",
+    "count": 13,
+    "kind": "same make, other model"
+   },
+   {
+    "true": "Dodge Caliber Wagon 2007",
+    "predicted": "Dodge Caliber Wagon 2012",
+    "count": 13,
+    "kind": "same family, other model year"
+   },
+   {
+    "true": "Chevrolet Silverado 1500 Regular Cab 2012",
+    "predicted": "Chevrolet Silverado 2500HD Regular Cab 2012",
+    "count": 11,
+    "kind": "same make, other model"
+   },
+   {
+    "true": "Bugatti Veyron 16.4 Convertible 2009",
+    "predicted": "Bugatti Veyron 16.4 Coupe 2009",
+    "count": 11,
+    "kind": "same make, other model"
+   },
+   {
+    "true": "Audi TT Hatchback 2011",
+    "predicted": "Audi TTS Coupe 2012",
+    "count": 11,
+    "kind": "same make, other model"
+   },
+   {
+    "true": "Dodge Caliber Wagon 2012",
+    "predicted": "Dodge Caliber Wagon 2007",
+    "count": 11,
+    "kind": "same family, other model year"
+   },
+   {
+    "true": "Chevrolet Express Cargo Van 2007",
+    "predicted": "Chevrolet Express Van 2007",
+    "count": 9,
+    "kind": "same make, other model"
+   },
+   {
+    "true": "Audi TTS Coupe 2012",
+    "predicted": "Audi TT Hatchback 2011",
+    "count": 8,
+    "kind": "same make, other model"
+   },
+   {
+    "true": "Audi S5 Coupe 2012",
+    "predicted": "Audi A5 Coupe 2012",
+    "count": 8,
+    "kind": "same make, other model"
+   },
+   {
+    "true": "Bentley Continental GT Coupe 2012",
+    "predicted": "Bentley Continental GT Coupe 2007",
+    "count": 8,
+    "kind": "same family, other model year"
+   },
+   {
+    "true": "GMC Savana Van 2012",
+    "predicted": "Chevrolet Express Cargo Van 2007",
+    "count": 8,
+    "kind": "badge-engineered twin"
+   },
+   {
+    "true": "Spyker C8 Coupe 2009",
+    "predicted": "Spyker C8 Convertible 2009",
+    "count": 7,
+    "kind": "same make, other model"
+   },
+   {
+    "true": "Chevrolet Silverado 1500 Hybrid Crew Cab 2012",
+    "predicted": "Chevrolet Silverado 1500 Extended Cab 2012",
+    "count": 6,
+    "kind": "same make, other model"
+   },
+   {
+    "true": "Audi V8 Sedan 1994",
+    "predicted": "Audi 100 Sedan 1994",
+    "count": 6,
+    "kind": "same make, other model"
+   },
+   {
+    "true": "BMW 6 Series Convertible 2007",
+    "predicted": "BMW M6 Convertible 2010",
+    "count": 6,
+    "kind": "same make, other model"
+   }
+  ]
+ },
+ "reliability": {
+  "mode": "hybrid",
+  "population": "correctly localised images (box IoU >= 0.5)",
+  "n": 7971,
+  "raw": {
+   "ece": 0.01529013927042107,
+   "n": 7971,
+   "bins": [
+    {
+     "bin": [
+      0.0,
+      0.1
+     ],
+     "count": 2,
+     "accuracy": 0.5,
+     "mean_confidence": 0.09814820109220808
+    },
+    {
+     "bin": [
+      0.1,
+      0.2
+     ],
+     "count": 14,
+     "accuracy": 0.21428571428571427,
+     "mean_confidence": 0.14866032560915446
+    },
+    {
+     "bin": [
+      0.2,
+      0.3
+     ],
+     "count": 24,
+     "accuracy": 0.625,
+     "mean_confidence": 0.2584213361720366
+    },
+    {
+     "bin": [
+      0.3,
+      0.4
+     ],
+     "count": 36,
+     "accuracy": 0.6388888888888888,
+     "mean_confidence": 0.34798273920704975
+    },
+    {
+     "bin": [
+      0.4,
+      0.5
+     ],
+     "count": 62,
+     "accuracy": 0.5161290322580645,
+     "mean_confidence": 0.4561383234737292
+    },
+    {
+     "bin": [
+      0.5,
+      0.6
+     ],
+     "count": 90,
+     "accuracy": 0.5666666666666667,
+     "mean_confidence": 0.5466608974011811
+    },
+    {
+     "bin": [
+      0.6,
+      0.7
+     ],
+     "count": 135,
+     "accuracy": 0.7407407407407407,
+     "mean_confidence": 0.6550890957316814
+    },
+    {
+     "bin": [
+      0.7,
+      0.8
+     ],
+     "count": 164,
+     "accuracy": 0.774390243902439,
+     "mean_confidence": 0.7546694167582343
+    },
+    {
+     "bin": [
+      0.8,
+      0.9
+     ],
+     "count": 267,
+     "accuracy": 0.8801498127340824,
+     "mean_confidence": 0.8556382822431472
+    },
+    {
+     "bin": [
+      0.9,
+      1.0
+     ],
+     "count": 7177,
+     "accuracy": 0.9790999024662115,
+     "mean_confidence": 0.9894138250268004
+    }
+   ]
+  },
+  "calibrated": {
+   "ece": 0.01576237466608959,
+   "n": 7971,
+   "bins": [
+    {
+     "bin": [
+      0.0,
+      0.1
+     ],
+     "count": 2,
+     "accuracy": 0.5,
+     "mean_confidence": 0.09324625024091145
+    },
+    {
+     "bin": [
+      0.1,
+      0.2
+     ],
+     "count": 15,
+     "accuracy": 0.2,
+     "mean_confidence": 0.14425023572748252
+    },
+    {
+     "bin": [
+      0.2,
+      0.3
+     ],
+     "count": 28,
+     "accuracy": 0.6785714285714286,
+     "mean_confidence": 0.2546270816291992
+    },
+    {
+     "bin": [
+      0.3,
+      0.4
+     ],
+     "count": 41,
+     "accuracy": 0.5853658536585366,
+     "mean_confidence": 0.3506187043020781
+    },
+    {
+     "bin": [
+      0.4,
+      0.5
+     ],
+     "count": 65,
+     "accuracy": 0.5692307692307692,
+     "mean_confidence": 0.4561754195381907
+    },
+    {
+     "bin": [
+      0.5,
+      0.6
+     ],
+     "count": 101,
+     "accuracy": 0.5841584158415841,
+     "mean_confidence": 0.5543215451481057
+    },
+    {
+     "bin": [
+      0.6,
+      0.7
+     ],
+     "count": 136,
+     "accuracy": 0.7573529411764706,
+     "mean_confidence": 0.6548738248293238
+    },
+    {
+     "bin": [
+      0.7,
+      0.8
+     ],
+     "count": 177,
+     "accuracy": 0.7853107344632768,
+     "mean_confidence": 0.7545261798087876
+    },
+    {
+     "bin": [
+      0.8,
+      0.9
+     ],
+     "count": 303,
+     "accuracy": 0.8976897689768977,
+     "mean_confidence": 0.8591595260778251
+    },
+    {
+     "bin": [
+      0.9,
+      1.0
+     ],
+     "count": 7103,
+     "accuracy": 0.9794453048007884,
+     "mean_confidence": 0.9880436785015152
+    }
+   ]
+  }
+ },
+ "open_set_on_errors": {
+  "population": "correctly localised images (box IoU >= 0.5) with a wrong production-mode top-1",
+  "probability_threshold": 0.4,
+  "similarity_threshold": -1.0,
+  "wrong_top1": 357,
+  "rejected_by_probability": 39,
+  "rejected_by_similarity_only": 0,
+  "accepted_wrong": 318,
+  "missing_ref_sim": 0
+ }
+}

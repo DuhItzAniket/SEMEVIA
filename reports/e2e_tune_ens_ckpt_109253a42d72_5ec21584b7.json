@@ -1,0 +1,430 @@
+{
+ "population": {
+  "partition": "tune",
+  "count": 815,
+  "manifest_sha256": "0f54c77a26c98e021bf8472511f7db67e84e2cbc0258caa3048298efb0da79e3"
+ },
+ "bundle_id": "ens_ckpt_109253a42d72_5ec21584b7",
+ "predictions_file": "e2e_tune_clean_0f54c77a26_ens_ckpt_109253a42d72_5ec21584b7.jsonl",
+ "definitions": {
+  "end_to_end_topk": "runtime-selected box IoU >= 0.5 with the annotation AND true class in top-k; misses count as failures; denominator = all images",
+  "predicted_crop_topk": "category-only accuracy on images where the path produced a crop (may be a wrong target)",
+  "matched_primary_topk": "category accuracy only where the runtime box has IoU >= 0.5",
+  "fine_grained_ap": "COCO AP over 196 categories, max one prediction per image (top-1 class), score = localisation score x top-1 probability (ranking score, not a probability)"
+ },
+ "modes": {
+  "classical": {
+   "end_to_end_top1": {
+    "numerator": 53,
+    "denominator": 815,
+    "value": 0.06503067484662577
+   },
+   "end_to_end_top5": {
+    "numerator": 106,
+    "denominator": 815,
+    "value": 0.13006134969325153
+   },
+   "predicted_crop_top1": {
+    "numerator": 54,
+    "denominator": 634,
+    "value": 0.08517350157728706
+   },
+   "predicted_crop_top5": {
+    "numerator": 109,
+    "denominator": 634,
+    "value": 0.1719242902208202
+   },
+   "matched_primary_top1": {
+    "numerator": 53,
+    "denominator": 507,
+    "value": 0.10453648915187377
+   },
+   "matched_primary_top5": {
+    "numerator": 106,
+    "denominator": 507,
+    "value": 0.20907297830374755
+   },
+   "localization": {
+    "population_count": 815,
+    "mean_iou_valid_selected": {
+     "numerator": 422.3268350813714,
+     "denominator": 634,
+     "value": 0.6661306547024786
+    },
+    "mean_iou_zero_for_failures": {
+     "numerator": 422.3268350813714,
+     "denominator": 815,
+     "value": 0.5181924356826644
+    },
+    "primary_recall_at_iou": {
+     "numerator": 507,
+     "denominator": 815,
+     "value": 0.6220858895705521
+    },
+    "iou_threshold": 0.5,
+    "missing": 181,
+    "invalid": 0,
+    "wrong_target_below_thr": 127
+   },
+   "localization_source": "contour proposal",
+   "fine_grained_ap": {
+    "AP50_95": 0.03617617081448823,
+    "AP50": 0.04902695147142456,
+    "num_predictions": 634,
+    "num_ground_truth": 815,
+    "settings": {
+     "iouThrs": "0.50:0.05:0.95",
+     "recThrs": 101,
+     "maxDets": [
+      1,
+      10,
+      100
+     ],
+     "areaRng": "all"
+    },
+    "evaluator": "pycocotools COCOeval bbox"
+   }
+  },
+  "deep": {
+   "end_to_end_top1": {
+    "numerator": 778,
+    "denominator": 815,
+    "value": 0.9546012269938651
+   },
+   "end_to_end_top5": {
+    "numerator": 809,
+    "denominator": 815,
+    "value": 0.992638036809816
+   },
+   "predicted_crop_top1": {
+    "numerator": 780,
+    "denominator": 811,
+    "value": 0.9617755856966708
+   },
+   "predicted_crop_top5": {
+    "numerator": 811,
+    "denominator": 811,
+    "value": 1.0
+   },
+   "matched_primary_top1": {
+    "numerator": 778,
+    "denominator": 809,
+    "value": 0.9616810877626699
+   },
+   "matched_primary_top5": {
+    "numerator": 809,
+    "denominator": 809,
+    "value": 1.0
+   },
+   "localization": {
+    "population_count": 815,
+    "mean_iou_valid_selected": {
+     "numerator": 765.2910090099704,
+     "denominator": 811,
+     "value": 0.943638728742257
+    },
+    "mean_iou_zero_for_failures": {
+     "numerator": 765.2910090099704,
+     "denominator": 815,
+     "value": 0.9390073730183686
+    },
+    "primary_recall_at_iou": {
+     "numerator": 809,
+     "denominator": 815,
+     "value": 0.992638036809816
+    },
+    "iou_threshold": 0.5,
+    "missing": 4,
+    "invalid": 0,
+    "wrong_target_below_thr": 2
+   },
+   "localization_source": "YOLO11n primary target",
+   "fine_grained_ap": {
+    "AP50_95": 0.8787968949956222,
+    "AP50": 0.9411707752407893,
+    "num_predictions": 811,
+    "num_ground_truth": 815,
+    "settings": {
+     "iouThrs": "0.50:0.05:0.95",
+     "recThrs": 101,
+     "maxDets": [
+      1,
+      10,
+      100
+     ],
+     "areaRng": "all"
+    },
+    "evaluator": "pycocotools COCOeval bbox"
+   }
+  },
+  "hybrid": {
+   "end_to_end_top1": {
+    "numerator": 778,
+    "denominator": 815,
+    "value": 0.9546012269938651
+   },
+   "end_to_end_top5": {
+    "numerator": 809,
+    "denominator": 815,
+    "value": 0.992638036809816
+   },
+   "predicted_crop_top1": {
+    "numerator": 780,
+    "denominator": 811,
+    "value": 0.9617755856966708
+   },
+   "predicted_crop_top5": {
+    "numerator": 811,
+    "denominator": 811,
+    "value": 1.0
+   },
+   "matched_primary_top1": {
+    "numerator": 778,
+    "denominator": 809,
+    "value": 0.9616810877626699
+   },
+   "matched_primary_top5": {
+    "numerator": 809,
+    "denominator": 809,
+    "value": 1.0
+   },
+   "localization": {
+    "population_count": 815,
+    "mean_iou_valid_selected": {
+     "numerator": 765.2910090099704,
+     "denominator": 811,
+     "value": 0.943638728742257
+    },
+    "mean_iou_zero_for_failures": {
+     "numerator": 765.2910090099704,
+     "denominator": 815,
+     "value": 0.9390073730183686
+    },
+    "primary_recall_at_iou": {
+     "numerator": 809,
+     "denominator": 815,
+     "value": 0.992638036809816
+    },
+    "iou_threshold": 0.5,
+    "missing": 4,
+    "invalid": 0,
+    "wrong_target_below_thr": 2
+   },
+   "localization_source": "YOLO11n primary target",
+   "fine_grained_ap": {
+    "AP50_95": 0.8787968949956222,
+    "AP50": 0.9411707752407893,
+    "num_predictions": 811,
+    "num_ground_truth": 815,
+    "settings": {
+     "iouThrs": "0.50:0.05:0.95",
+     "recThrs": 101,
+     "maxDets": [
+      1,
+      10,
+      100
+     ],
+     "areaRng": "all"
+    },
+    "evaluator": "pycocotools COCOeval bbox"
+   }
+  }
+ },
+ "passport_production_mode": {
+  "mode": "hybrid",
+  "calibration_kind": "development",
+  "calibration_bundle": "devcal_5815e9376308",
+  "caveat": "Development calibration was fitted on this same tune split (annotation crops); coverage here is in-sample and not a valid conformal guarantee.",
+  "sets_all_inputs": {
+   "coverage": {
+    "numerator": 734,
+    "denominator": 815,
+    "value": 0.9006134969325154
+   },
+   "mean_set_size": 1.8809815950920246,
+   "median_set_size": 1.0,
+   "singleton": {
+    "numerator": 749,
+    "denominator": 815,
+    "value": 0.9190184049079755
+   },
+   "singleton_accuracy": {
+    "numerator": 730,
+    "denominator": 749,
+    "value": 0.9746328437917223
+   },
+   "empty": {
+    "numerator": 62,
+    "denominator": 815,
+    "value": 0.07607361963190185
+   },
+   "specific_answer_rate": {
+    "numerator": 749,
+    "denominator": 815,
+    "value": 0.9190184049079755
+   }
+  },
+  "accepted": {
+   "retention": {
+    "numerator": 802,
+    "denominator": 815,
+    "value": 0.9840490797546012
+   },
+   "accepted_end_to_end_accuracy": {
+    "numerator": 773,
+    "denominator": 802,
+    "value": 0.9638403990024937
+   },
+   "threshold": 0.5,
+   "similarity_threshold": null
+  },
+  "calibration_matched_primary": {
+   "n": 809,
+   "excluded_miss_or_wrong_target": 6,
+   "ece_raw": 0.028099910269081672,
+   "ece_calibrated": {
+    "ece": 0.022707462421287114,
+    "n": 809,
+    "bins": [
+     {
+      "bin": [
+       0.0,
+       0.1
+      ],
+      "count": 0,
+      "accuracy": null,
+      "mean_confidence": null
+     },
+     {
+      "bin": [
+       0.1,
+       0.2
+      ],
+      "count": 0,
+      "accuracy": null,
+      "mean_confidence": null
+     },
+     {
+      "bin": [
+       0.2,
+       0.3
+      ],
+      "count": 4,
+      "accuracy": 0.5,
+      "mean_confidence": 0.25592154378007803
+     },
+     {
+      "bin": [
+       0.3,
+       0.4
+      ],
+      "count": 4,
+      "accuracy": 0.75,
+      "mean_confidence": 0.361130369363754
+     },
+     {
+      "bin": [
+       0.4,
+       0.5
+      ],
+      "count": 1,
+      "accuracy": 0.0,
+      "mean_confidence": 0.49070880505995484
+     },
+     {
+      "bin": [
+       0.5,
+       0.6
+      ],
+      "count": 8,
+      "accuracy": 0.875,
+      "mean_confidence": 0.5316731521923398
+     },
+     {
+      "bin": [
+       0.6,
+       0.7
+      ],
+      "count": 10,
+      "accuracy": 0.9,
+      "mean_confidence": 0.6486888165576004
+     },
+     {
+      "bin": [
+       0.7,
+       0.8
+      ],
+      "count": 19,
+      "accuracy": 0.7368421052631579,
+      "mean_confidence": 0.7653884814367891
+     },
+     {
+      "bin": [
+       0.8,
+       0.9
+      ],
+      "count": 33,
+      "accuracy": 0.9090909090909091,
+      "mean_confidence": 0.8636552866823917
+     },
+     {
+      "bin": [
+       0.9,
+       1.0
+      ],
+      "count": 730,
+      "accuracy": 0.9767123287671233,
+      "mean_confidence": 0.987734729647495
+     }
+    ]
+   },
+   "nll_raw": 0.21711444784439526,
+   "nll_calibrated": 0.21672260782018854
+  }
+ },
+ "latency_ms": {
+  "detector_p50": 38.5,
+  "detector_p95": 53.76999999999996,
+  "features_and_heads_per_crop_mean_batched": 572.1173859432798,
+  "hardware": "Intel(R) Core(TM) i7-14650HX CPU, 12 torch threads, 24 logical cores",
+  "note": "offline batch timing, not user-visible latency"
+ },
+ "summary": {
+  "classical": {
+   "e2e_top1": 0.06503067484662577,
+   "e2e_top5": 0.13006134969325153,
+   "matched_top1": 0.10453648915187377,
+   "fg_AP50": 0.04902695147142456,
+   "loc_recall50": 0.6220858895705521
+  },
+  "deep": {
+   "e2e_top1": 0.9546012269938651,
+   "e2e_top5": 0.992638036809816,
+   "matched_top1": 0.9616810877626699,
+   "fg_AP50": 0.9411707752407893,
+   "loc_recall50": 0.992638036809816
+  },
+  "hybrid": {
+   "e2e_top1": 0.9546012269938651,
+   "e2e_top5": 0.992638036809816,
+   "matched_top1": 0.9616810877626699,
+   "fg_AP50": 0.9411707752407893,
+   "loc_recall50": 0.992638036809816
+  }
+ },
+ "condition": {
+  "name": "clean",
+  "type": "none"
+ },
+ "runtime": {
+  "encoder": "onnx_fp32",
+  "encoder_precision": "fp32",
+  "head_runtime": {
+   "classical": "sklearn",
+   "deep": "sklearn",
+   "hybrid": "onnx_int8"
+  },
+  "head_int8_sha256": "eea3308bb5a0d958711c5c5f9670eb1fafe180a4363bf327cdddad255606a2c9"
+ },
+ "wall_seconds_this_run": 527.4
+}

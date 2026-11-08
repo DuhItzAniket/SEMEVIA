@@ -1,0 +1,148 @@
+{
+ "population": {
+  "partition": "tune",
+  "count": 815,
+  "manifest_sha256": "0f54c77a26c98e021bf8472511f7db67e84e2cbc0258caa3048298efb0da79e3",
+  "frame": "stored pixels, no EXIF; runtime long-edge resize applied then boxes mapped back"
+ },
+ "detector": {
+  "version": "yolo11n:6b2179fa5068",
+  "variant": "B",
+  "requested": "B",
+  "weights": "best.pt",
+  "refine_weights": null,
+  "fine_tuned_sha256": "6b2179fa506871d78f61a46e8f6510bb37c1a2262c2697d8df420a78888553d0",
+  "imgsz": 640,
+  "conf_floor": 0.05,
+  "nms_iou": 0.7,
+  "max_det": 50,
+  "vehicle_mapping": {
+   "0": "car"
+  }
+ },
+ "generic_vehicle_ap": {
+  "AP50_95": 0.9423007621382375,
+  "AP50": 0.9997081618963936,
+  "num_predictions": 844,
+  "num_ground_truth": 815,
+  "settings": {
+   "iouThrs": "0.50:0.05:0.95",
+   "recThrs": 101,
+   "maxDets": [
+    1,
+    10,
+    100
+   ],
+   "areaRng": "all"
+  },
+  "evaluator": "pycocotools COCOeval bbox"
+ },
+ "detector_recall_any_candidate_iou50": {
+  "numerator": 815,
+  "denominator": 815,
+  "value": 1.0
+ },
+ "primary_target_by_threshold": {
+  "0.1": {
+   "population_count": 815,
+   "mean_iou_valid_selected": {
+    "numerator": 779.3964981135381,
+    "denominator": 815,
+    "value": 0.9563147216117032
+   },
+   "mean_iou_zero_for_failures": {
+    "numerator": 779.3964981135381,
+    "denominator": 815,
+    "value": 0.9563147216117032
+   },
+   "primary_recall_at_iou": {
+    "numerator": 815,
+    "denominator": 815,
+    "value": 1.0
+   },
+   "iou_threshold": 0.5,
+   "missing": 0,
+   "invalid": 0,
+   "wrong_target_below_thr": 0
+  },
+  "0.25": {
+   "population_count": 815,
+   "mean_iou_valid_selected": {
+    "numerator": 779.8339367148641,
+    "denominator": 815,
+    "value": 0.9568514560918577
+   },
+   "mean_iou_zero_for_failures": {
+    "numerator": 779.8339367148641,
+    "denominator": 815,
+    "value": 0.9568514560918577
+   },
+   "primary_recall_at_iou": {
+    "numerator": 815,
+    "denominator": 815,
+    "value": 1.0
+   },
+   "iou_threshold": 0.5,
+   "missing": 0,
+   "invalid": 0,
+   "wrong_target_below_thr": 0
+  },
+  "0.4": {
+   "population_count": 815,
+   "mean_iou_valid_selected": {
+    "numerator": 779.8339367148641,
+    "denominator": 815,
+    "value": 0.9568514560918577
+   },
+   "mean_iou_zero_for_failures": {
+    "numerator": 779.8339367148641,
+    "denominator": 815,
+    "value": 0.9568514560918577
+   },
+   "primary_recall_at_iou": {
+    "numerator": 815,
+    "denominator": 815,
+    "value": 1.0
+   },
+   "iou_threshold": 0.5,
+   "missing": 0,
+   "invalid": 0,
+   "wrong_target_below_thr": 0
+  },
+  "0.55": {
+   "population_count": 815,
+   "mean_iou_valid_selected": {
+    "numerator": 780.2101505796596,
+    "denominator": 815,
+    "value": 0.9573130681959013
+   },
+   "mean_iou_zero_for_failures": {
+    "numerator": 780.2101505796596,
+    "denominator": 815,
+    "value": 0.9573130681959013
+   },
+   "primary_recall_at_iou": {
+    "numerator": 815,
+    "denominator": 815,
+    "value": 1.0
+   },
+   "iou_threshold": 0.5,
+   "missing": 0,
+   "invalid": 0,
+   "wrong_target_below_thr": 0
+  }
+ },
+ "latency_ms_detector_only": {
+  "p50": 56.03,
+  "p95": 80.23199999999999,
+  "mean": 63.561079754601224,
+  "hardware": "Intel(R) Core(TM) i7-14650HX CPU, 4 torch threads, 24 logical cores",
+  "note": "detector call only, warm process, excludes decode/network"
+ },
+ "notes": [
+  "Stanford Cars annotates one target vehicle per image; extra visible vehicles are unannotated, so generic AP false positives include real but unlabelled vehicles.",
+  "Development population (tune). Final test evaluation happens in P6 after the configuration freeze.",
+  "Fine-tuned detector: trained on train-split Stanford boxes with the best epoch chosen on the tune split (validation = tune), so its tune AP is optimistic; trained only on the annotated targets, it suppresses unlabelled background cars, so its AP is not comparable with the stock COCO model's (variant A)."
+ ],
+ "predictions_file": "detector_tune_0f54c77a26_yolo11n_6b2179fa5068.jsonl"
+}

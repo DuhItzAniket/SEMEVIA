@@ -1,0 +1,443 @@
+{
+ "population": {
+  "partition": "tune",
+  "count": 815,
+  "manifest_sha256": "0f54c77a26c98e021bf8472511f7db67e84e2cbc0258caa3048298efb0da79e3"
+ },
+ "ensemble_file_sha256": "109253a42d72b6c2fa9580436d7832bcc7cb203351607f75c39c2f582dac537b",
+ "backbone_tag": "ckpt_109253a42d72",
+ "ft_detector_sha256": "6b2179fa506871d78f61a46e8f6510bb37c1a2262c2697d8df420a78888553d0",
+ "coco_detector_sha256": "0ebbc80d4a7680d14987a577cd21342b65ecfd94632bd9a8da63ae6417644ee1",
+ "heads_report": "reports/heads_tune_ckpt_109253a42d72.json",
+ "classical_head": {
+  "path": "heads\\classical_hc_v1_C0.005.joblib",
+  "sha256": "77fa1f92e6dc6941d4c3c66e75133c79cb794b68d358cfe2b0cb6903cbed2b01",
+  "bytes": 1471049
+ },
+ "encoder_device": "cuda",
+ "definitions": {
+  "A": "stock COCO YOLO11n (r3)",
+  "B": "fine-tuned single-class YOLO11n",
+  "C": "A's candidates with each box replaced by B's highest-scoring box with IoU >= 0.5 to it, then the target policy",
+  "metric": "end-to-end top-1 (box IoU >= 0.5 with the annotation AND class right; misses count)"
+ },
+ "end_to_end_top1": {
+  "A": {
+   "deep": {
+    "numerator": 775,
+    "denominator": 815,
+    "value": 0.950920245398773
+   },
+   "hybrid": {
+    "numerator": 775,
+    "denominator": 815,
+    "value": 0.950920245398773
+   },
+   "deep_pool": {
+    "numerator": 778,
+    "denominator": 815,
+    "value": 0.9546012269938651
+   },
+   "hybrid_pool_w0": {
+    "numerator": 778,
+    "denominator": 815,
+    "value": 0.9546012269938651
+   },
+   "hybrid_pool_w0.05": {
+    "numerator": 778,
+    "denominator": 815,
+    "value": 0.9546012269938651
+   },
+   "hybrid_pool_w0.1": {
+    "numerator": 777,
+    "denominator": 815,
+    "value": 0.9533742331288344
+   },
+   "hybrid_pool_w0.2": {
+    "numerator": 776,
+    "denominator": 815,
+    "value": 0.9521472392638037
+   }
+  },
+  "B": {
+   "deep": {
+    "numerator": 780,
+    "denominator": 815,
+    "value": 0.9570552147239264
+   },
+   "hybrid": {
+    "numerator": 780,
+    "denominator": 815,
+    "value": 0.9570552147239264
+   },
+   "deep_pool": {
+    "numerator": 784,
+    "denominator": 815,
+    "value": 0.9619631901840491
+   },
+   "hybrid_pool_w0": {
+    "numerator": 784,
+    "denominator": 815,
+    "value": 0.9619631901840491
+   },
+   "hybrid_pool_w0.05": {
+    "numerator": 784,
+    "denominator": 815,
+    "value": 0.9619631901840491
+   },
+   "hybrid_pool_w0.1": {
+    "numerator": 783,
+    "denominator": 815,
+    "value": 0.9607361963190184
+   },
+   "hybrid_pool_w0.2": {
+    "numerator": 781,
+    "denominator": 815,
+    "value": 0.9582822085889571
+   }
+  },
+  "C": {
+   "deep": {
+    "numerator": 775,
+    "denominator": 815,
+    "value": 0.950920245398773
+   },
+   "hybrid": {
+    "numerator": 775,
+    "denominator": 815,
+    "value": 0.950920245398773
+   },
+   "deep_pool": {
+    "numerator": 778,
+    "denominator": 815,
+    "value": 0.9546012269938651
+   },
+   "hybrid_pool_w0": {
+    "numerator": 778,
+    "denominator": 815,
+    "value": 0.9546012269938651
+   },
+   "hybrid_pool_w0.05": {
+    "numerator": 778,
+    "denominator": 815,
+    "value": 0.9546012269938651
+   },
+   "hybrid_pool_w0.1": {
+    "numerator": 777,
+    "denominator": 815,
+    "value": 0.9533742331288344
+   },
+   "hybrid_pool_w0.2": {
+    "numerator": 775,
+    "denominator": 815,
+    "value": 0.950920245398773
+   }
+  }
+ },
+ "tune_negatives_with_target_box": {
+  "A": 17,
+  "B": 29,
+  "C": 17
+ },
+ "tune_negative_rows": [
+  {
+   "neg_id": "nv_tune_01",
+   "bucket": "non_vehicle",
+   "A": false,
+   "B": true,
+   "C": false
+  },
+  {
+   "neg_id": "nv_tune_02",
+   "bucket": "non_vehicle",
+   "A": false,
+   "B": false,
+   "C": false
+  },
+  {
+   "neg_id": "nv_tune_03",
+   "bucket": "non_vehicle",
+   "A": false,
+   "B": false,
+   "C": false
+  },
+  {
+   "neg_id": "nv_tune_04",
+   "bucket": "non_vehicle",
+   "A": false,
+   "B": false,
+   "C": false
+  },
+  {
+   "neg_id": "nv_tune_05",
+   "bucket": "non_vehicle",
+   "A": false,
+   "B": false,
+   "C": false
+  },
+  {
+   "neg_id": "nv_tune_06",
+   "bucket": "non_vehicle",
+   "A": false,
+   "B": true,
+   "C": false
+  },
+  {
+   "neg_id": "nv_tune_07",
+   "bucket": "non_vehicle",
+   "A": false,
+   "B": true,
+   "C": false
+  },
+  {
+   "neg_id": "nv_tune_08",
+   "bucket": "non_vehicle",
+   "A": false,
+   "B": false,
+   "C": false
+  },
+  {
+   "neg_id": "nv_tune_09",
+   "bucket": "non_vehicle",
+   "A": false,
+   "B": false,
+   "C": false
+  },
+  {
+   "neg_id": "nv_tune_10",
+   "bucket": "non_vehicle",
+   "A": false,
+   "B": true,
+   "C": false
+  },
+  {
+   "neg_id": "tw_tune_01",
+   "bucket": "two_wheeler",
+   "A": false,
+   "B": false,
+   "C": false
+  },
+  {
+   "neg_id": "tw_tune_02",
+   "bucket": "two_wheeler",
+   "A": false,
+   "B": true,
+   "C": false
+  },
+  {
+   "neg_id": "tw_tune_03",
+   "bucket": "two_wheeler",
+   "A": false,
+   "B": true,
+   "C": false
+  },
+  {
+   "neg_id": "tw_tune_04",
+   "bucket": "two_wheeler",
+   "A": false,
+   "B": true,
+   "C": false
+  },
+  {
+   "neg_id": "tw_tune_05",
+   "bucket": "two_wheeler",
+   "A": false,
+   "B": true,
+   "C": false
+  },
+  {
+   "neg_id": "tw_tune_06",
+   "bucket": "two_wheeler",
+   "A": false,
+   "B": true,
+   "C": false
+  },
+  {
+   "neg_id": "tw_tune_07",
+   "bucket": "two_wheeler",
+   "A": false,
+   "B": false,
+   "C": false
+  },
+  {
+   "neg_id": "tw_tune_08",
+   "bucket": "two_wheeler",
+   "A": false,
+   "B": true,
+   "C": false
+  },
+  {
+   "neg_id": "tw_tune_09",
+   "bucket": "two_wheeler",
+   "A": false,
+   "B": true,
+   "C": false
+  },
+  {
+   "neg_id": "tw_tune_10",
+   "bucket": "two_wheeler",
+   "A": false,
+   "B": true,
+   "C": false
+  },
+  {
+   "neg_id": "uc_tune_01",
+   "bucket": "unlisted_car_model",
+   "A": true,
+   "B": true,
+   "C": true
+  },
+  {
+   "neg_id": "uc_tune_02",
+   "bucket": "unlisted_car_model",
+   "A": true,
+   "B": true,
+   "C": true
+  },
+  {
+   "neg_id": "uc_tune_03",
+   "bucket": "unlisted_car_model",
+   "A": true,
+   "B": true,
+   "C": true
+  },
+  {
+   "neg_id": "uc_tune_04",
+   "bucket": "unlisted_car_model",
+   "A": true,
+   "B": true,
+   "C": true
+  },
+  {
+   "neg_id": "uc_tune_05",
+   "bucket": "unlisted_car_model",
+   "A": true,
+   "B": true,
+   "C": true
+  },
+  {
+   "neg_id": "uc_tune_06",
+   "bucket": "unlisted_car_model",
+   "A": true,
+   "B": true,
+   "C": true
+  },
+  {
+   "neg_id": "uc_tune_07",
+   "bucket": "unlisted_car_model",
+   "A": true,
+   "B": true,
+   "C": true
+  },
+  {
+   "neg_id": "uc_tune_08",
+   "bucket": "unlisted_car_model",
+   "A": true,
+   "B": true,
+   "C": true
+  },
+  {
+   "neg_id": "uc_tune_09",
+   "bucket": "unlisted_car_model",
+   "A": true,
+   "B": true,
+   "C": true
+  },
+  {
+   "neg_id": "uc_tune_10",
+   "bucket": "unlisted_car_model",
+   "A": true,
+   "B": true,
+   "C": true
+  },
+  {
+   "neg_id": "uv_tune_01",
+   "bucket": "unsupported_vehicle_type",
+   "A": true,
+   "B": true,
+   "C": true
+  },
+  {
+   "neg_id": "uv_tune_02",
+   "bucket": "unsupported_vehicle_type",
+   "A": true,
+   "B": true,
+   "C": true
+  },
+  {
+   "neg_id": "uv_tune_03",
+   "bucket": "unsupported_vehicle_type",
+   "A": true,
+   "B": true,
+   "C": true
+  },
+  {
+   "neg_id": "uv_tune_04",
+   "bucket": "unsupported_vehicle_type",
+   "A": true,
+   "B": false,
+   "C": true
+  },
+  {
+   "neg_id": "uv_tune_05",
+   "bucket": "unsupported_vehicle_type",
+   "A": true,
+   "B": true,
+   "C": true
+  },
+  {
+   "neg_id": "uv_tune_06",
+   "bucket": "unsupported_vehicle_type",
+   "A": false,
+   "B": false,
+   "C": false
+  },
+  {
+   "neg_id": "uv_tune_07",
+   "bucket": "unsupported_vehicle_type",
+   "A": false,
+   "B": true,
+   "C": false
+  },
+  {
+   "neg_id": "uv_tune_08",
+   "bucket": "unsupported_vehicle_type",
+   "A": false,
+   "B": false,
+   "C": false
+  },
+  {
+   "neg_id": "uv_tune_09",
+   "bucket": "unsupported_vehicle_type",
+   "A": true,
+   "B": true,
+   "C": true
+  },
+  {
+   "neg_id": "uv_tune_10",
+   "bucket": "unsupported_vehicle_type",
+   "A": true,
+   "B": true,
+   "C": true
+  }
+ ],
+ "rule": {
+  "eligible_detectors": [
+   "A",
+   "C"
+  ],
+  "detector": "A",
+  "best_hybrid": "hybrid_pool_w0",
+  "best_deep": "deep_pool",
+  "deep_minus_hybrid": 0.0,
+  "production_head": "hybrid_pool_w0",
+  "production_mode": "hybrid",
+  "family": "ii",
+  "served_heads": {
+   "deep": "deep_pool",
+   "hybrid": "hybrid_pool_w0"
+  }
+ },
+ "note": "Tune chose the epochs, detector and fusion, so these numbers are optimistic; the release rule uses the standard evaluate.py tune run of the chosen bundle.",
+ "wall_seconds": 240.7
+}

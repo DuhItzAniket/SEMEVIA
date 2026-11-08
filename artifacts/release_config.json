@@ -1,10 +1,21 @@
 {
- "bundle_id": "ft_ckpt_98b1fb55cc6e_f3734d4f40",
- "backbone": "artifacts/store/release/backbone_ckpt_98b1fb55cc6e.pth",
- "backbone_tag": "ckpt_98b1fb55cc6e",
- "backbone_status": "fine-tuned EfficientNet-B0 (effb0_r3, 21 fine-tuning epoch(s), best tune top-1 0.9485)",
+ "bundle_id": "ens_ckpt_109253a42d72_461a1a1755",
+ "backbone": "artifacts/store/release/backbone_ckpt_109253a42d72.pth",
+ "backbone_tag": "ckpt_109253a42d72",
+ "backbone_status": "fine-tuned three-model ensemble: ConvNeXt-Base 384 px (convnext_b_r4, tune top-1 0.9558) + EfficientNetV2-S 384 px (effv2s_r4, tune top-1 0.9546) + DINOv2 ViT-B/14 336 px (dinov2_b_r4, tune top-1 0.9534)",
  "calibration": "artifacts/calibration_final.json",
  "calibration_kind": "final",
  "precision": "fp32",
+ "feature_name": "ens3_pool3840",
+ "members": [
+  "convnext_base",
+  "efficientnet_v2_s",
+  "dinov2_vitb14"
+ ],
+ "encoder_runtime": "onnx_fp32",
+ "served_heads": {
+  "deep": "deep_pool",
+  "hybrid": "hybrid_pool_w0"
+ },
  "hybrid_head_runtime": "onnx_int8"
 }

@@ -1,0 +1,283 @@
+{
+ "partition": "test",
+ "bundle_id": "ens_ckpt_109253a42d72_461a1a1755",
+ "predictions_file": "e2e_test_clean_5eb7f61508_ens_ckpt_109253a42d72_461a1a1755.jsonl",
+ "production_mode": "hybrid",
+ "calibration_kind": "final",
+ "encoder_runtime": "onnx_fp32",
+ "hybrid_head_runtime": "onnx_int8",
+ "served_heads": {
+  "deep": "deep_pool",
+  "hybrid": "hybrid_pool_w0"
+ },
+ "reject": {
+  "threshold": 0.4,
+  "similarity_threshold": -1.0
+ },
+ "viewpoint_subgroups": {
+  "deep": {
+   "front": {
+    "count": 7,
+    "top1": 7,
+    "top5": 7,
+    "top1_rate": 1.0,
+    "top5_rate": 1.0
+   },
+   "indeterminate": {
+    "count": 2,
+    "top1": 1,
+    "top5": 1,
+    "top1_rate": 0.5,
+    "top5_rate": 0.5
+   },
+   "rear": {
+    "count": 1,
+    "top1": 1,
+    "top5": 1,
+    "top1_rate": 1.0,
+    "top5_rate": 1.0
+   },
+   "side": {
+    "count": 8,
+    "top1": 7,
+    "top5": 7,
+    "top1_rate": 0.875,
+    "top5_rate": 0.875
+   },
+   "three_quarter_front": {
+    "count": 36,
+    "top1": 36,
+    "top5": 36,
+    "top1_rate": 1.0,
+    "top5_rate": 1.0
+   },
+   "three_quarter_rear": {
+    "count": 6,
+    "top1": 6,
+    "top5": 6,
+    "top1_rate": 1.0,
+    "top5_rate": 1.0
+   }
+  },
+  "hybrid": {
+   "front": {
+    "count": 7,
+    "top1": 7,
+    "top5": 7,
+    "top1_rate": 1.0,
+    "top5_rate": 1.0
+   },
+   "indeterminate": {
+    "count": 2,
+    "top1": 1,
+    "top5": 1,
+    "top1_rate": 0.5,
+    "top5_rate": 0.5
+   },
+   "rear": {
+    "count": 1,
+    "top1": 1,
+    "top5": 1,
+    "top1_rate": 1.0,
+    "top5_rate": 1.0
+   },
+   "side": {
+    "count": 8,
+    "top1": 7,
+    "top5": 7,
+    "top1_rate": 0.875,
+    "top5_rate": 0.875
+   },
+   "three_quarter_front": {
+    "count": 36,
+    "top1": 36,
+    "top5": 36,
+    "top1_rate": 1.0,
+    "top5_rate": 1.0
+   },
+   "three_quarter_rear": {
+    "count": 6,
+    "top1": 6,
+    "top5": 6,
+    "top1_rate": 1.0,
+    "top5_rate": 1.0
+   }
+  }
+ },
+ "viewpoint_note": "Descriptive; small and imbalanced groups (labelled before results).",
+ "failures": [
+  {
+   "rule": "localisation failure (no box, or lowest IoU below 0.5)",
+   "image_key": "test/00076.jpg",
+   "true": "AM General Hummer SUV 2000",
+   "selected_box": null,
+   "annotation_box": [
+    10.0,
+    12.0,
+    84.0,
+    60.0
+   ],
+   "iou": null,
+   "detector_score": null,
+   "ref_sim": null,
+   "annotation_crop_top5": [
+    [
+     "AM General Hummer SUV 2000",
+     0.999
+    ],
+    [
+     "HUMMER H2 SUT Crew Cab 2009",
+     0.0001
+    ],
+    [
+     "Geo Metro Convertible 1993",
+     0.0001
+    ],
+    [
+     "Audi 100 Wagon 1994",
+     0.0
+    ],
+    [
+     "HUMMER H3T Crew Cab 2010",
+     0.0
+    ]
+   ],
+   "annotation_crop_correct": true,
+   "hypothesis": "HYPOTHESIS: localisation/crop caused the error (annotation crop is classified correctly)"
+  },
+  {
+   "rule": "close-category error (same make), highest confidence",
+   "image_key": "test/01821.jpg",
+   "true": "Aston Martin V8 Vantage Coupe 2012",
+   "selected_box": [
+    203.6280517578125,
+    482.00140380859375,
+    1110.286376953125,
+    840.6427612304688
+   ],
+   "annotation_box": [
+    199.0,
+    470.0,
+    1118.0,
+    848.0
+   ],
+   "iou": 0.9360449662500954,
+   "detector_score": 0.8141926527023315,
+   "ref_sim": 0.732196,
+   "runtime_top5": [
+    [
+     "Aston Martin Virage Coupe 2012",
+     0.999
+    ],
+    [
+     "Aston Martin Virage Convertible 2012",
+     0.0001
+    ],
+    [
+     "Aston Martin V8 Vantage Coupe 2012",
+     0.0
+    ],
+    [
+     "McLaren MP4-12C Coupe 2012",
+     0.0
+    ],
+    [
+     "Buick Verano Sedan 2012",
+     0.0
+    ]
+   ],
+   "accepted_by_frozen_reject": true,
+   "annotation_crop_top5": [
+    [
+     "Aston Martin Virage Coupe 2012",
+     0.9989
+    ],
+    [
+     "Aston Martin Virage Convertible 2012",
+     0.0001
+    ],
+    [
+     "McLaren MP4-12C Coupe 2012",
+     0.0
+    ],
+    [
+     "Aston Martin V8 Vantage Coupe 2012",
+     0.0
+    ],
+    [
+     "Buick Verano Sedan 2012",
+     0.0
+    ]
+   ],
+   "annotation_crop_correct": false,
+   "hypothesis": "HYPOTHESIS: classifier confusion persists on the annotation crop"
+  },
+  {
+   "rule": "confident cross-make error, highest confidence",
+   "image_key": "test/05250.jpg",
+   "true": "Dodge Durango SUV 2007",
+   "selected_box": [
+    9.213838577270508,
+    120.96356201171875,
+    545.22802734375,
+    338.28466796875
+   ],
+   "annotation_box": [
+    4.0,
+    114.0,
+    545.0,
+    338.0
+   ],
+   "iou": 0.9579774182580785,
+   "detector_score": 0.8909116983413696,
+   "ref_sim": 0.752118,
+   "runtime_top5": [
+    [
+     "Chrysler Aspen SUV 2009",
+     0.9979
+    ],
+    [
+     "Dodge Durango SUV 2007",
+     0.0007
+    ],
+    [
+     "Chevrolet Tahoe Hybrid SUV 2012",
+     0.0001
+    ],
+    [
+     "Toyota Sequoia SUV 2012",
+     0.0001
+    ],
+    [
+     "Chrysler Town and Country Minivan 2012",
+     0.0
+    ]
+   ],
+   "accepted_by_frozen_reject": true,
+   "annotation_crop_top5": [
+    [
+     "Chrysler Aspen SUV 2009",
+     0.9983
+    ],
+    [
+     "Dodge Durango SUV 2007",
+     0.0005
+    ],
+    [
+     "Chevrolet Tahoe Hybrid SUV 2012",
+     0.0001
+    ],
+    [
+     "Toyota Sequoia SUV 2012",
+     0.0001
+    ],
+    [
+     "Chrysler Town and Country Minivan 2012",
+     0.0
+    ]
+   ],
+   "annotation_crop_correct": false,
+   "hypothesis": "HYPOTHESIS: classifier confusion persists on the annotation crop"
+  }
+ ]
+}

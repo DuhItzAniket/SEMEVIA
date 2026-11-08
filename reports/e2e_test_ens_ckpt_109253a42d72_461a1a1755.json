@@ -1,0 +1,430 @@
+{
+ "population": {
+  "partition": "test",
+  "count": 8041,
+  "manifest_sha256": "5eb7f6150857e11078a7ff50d08d5905badcd259d2159187a4c27cf5412cb531"
+ },
+ "bundle_id": "ens_ckpt_109253a42d72_461a1a1755",
+ "predictions_file": "e2e_test_clean_5eb7f61508_ens_ckpt_109253a42d72_461a1a1755.jsonl",
+ "definitions": {
+  "end_to_end_topk": "runtime-selected box IoU >= 0.5 with the annotation AND true class in top-k; misses count as failures; denominator = all images",
+  "predicted_crop_topk": "category-only accuracy on images where the path produced a crop (may be a wrong target)",
+  "matched_primary_topk": "category accuracy only where the runtime box has IoU >= 0.5",
+  "fine_grained_ap": "COCO AP over 196 categories, max one prediction per image (top-1 class), score = localisation score x top-1 probability (ranking score, not a probability)"
+ },
+ "modes": {
+  "classical": {
+   "end_to_end_top1": {
+    "numerator": 507,
+    "denominator": 8041,
+    "value": 0.06305185922148987
+   },
+   "end_to_end_top5": {
+    "numerator": 1192,
+    "denominator": 8041,
+    "value": 0.14824026862330555
+   },
+   "predicted_crop_top1": {
+    "numerator": 519,
+    "denominator": 6164,
+    "value": 0.08419857235561323
+   },
+   "predicted_crop_top5": {
+    "numerator": 1239,
+    "denominator": 6164,
+    "value": 0.20100584036340038
+   },
+   "matched_primary_top1": {
+    "numerator": 507,
+    "denominator": 5090,
+    "value": 0.09960707269155206
+   },
+   "matched_primary_top5": {
+    "numerator": 1192,
+    "denominator": 5090,
+    "value": 0.23418467583497052
+   },
+   "localization": {
+    "population_count": 8041,
+    "mean_iou_valid_selected": {
+     "numerator": 4189.006737447266,
+     "denominator": 6164,
+     "value": 0.6795922675936511
+    },
+    "mean_iou_zero_for_failures": {
+     "numerator": 4189.006737447266,
+     "denominator": 8041,
+     "value": 0.5209559429731707
+    },
+    "primary_recall_at_iou": {
+     "numerator": 5090,
+     "denominator": 8041,
+     "value": 0.6330058450441487
+    },
+    "iou_threshold": 0.5,
+    "missing": 1877,
+    "invalid": 0,
+    "wrong_target_below_thr": 1074
+   },
+   "localization_source": "contour proposal",
+   "fine_grained_ap": {
+    "AP50_95": 0.019677591520168663,
+    "AP50": 0.027242623005562717,
+    "num_predictions": 6164,
+    "num_ground_truth": 8041,
+    "settings": {
+     "iouThrs": "0.50:0.05:0.95",
+     "recThrs": 101,
+     "maxDets": [
+      1,
+      10,
+      100
+     ],
+     "areaRng": "all"
+    },
+    "evaluator": "pycocotools COCOeval bbox"
+   }
+  },
+  "deep": {
+   "end_to_end_top1": {
+    "numerator": 7614,
+    "denominator": 8041,
+    "value": 0.9468971520955105
+   },
+   "end_to_end_top5": {
+    "numerator": 7939,
+    "denominator": 8041,
+    "value": 0.9873150105708245
+   },
+   "predicted_crop_top1": {
+    "numerator": 7627,
+    "denominator": 7992,
+    "value": 0.9543293293293293
+   },
+   "predicted_crop_top5": {
+    "numerator": 7954,
+    "denominator": 7992,
+    "value": 0.9952452452452453
+   },
+   "matched_primary_top1": {
+    "numerator": 7614,
+    "denominator": 7971,
+    "value": 0.9552126458411743
+   },
+   "matched_primary_top5": {
+    "numerator": 7939,
+    "denominator": 7971,
+    "value": 0.9959854472462677
+   },
+   "localization": {
+    "population_count": 8041,
+    "mean_iou_valid_selected": {
+     "numerator": 7547.7288703947825,
+     "denominator": 7992,
+     "value": 0.9444105193186665
+    },
+    "mean_iou_zero_for_failures": {
+     "numerator": 7547.7288703947825,
+     "denominator": 8041,
+     "value": 0.9386554993651016
+    },
+    "primary_recall_at_iou": {
+     "numerator": 7971,
+     "denominator": 8041,
+     "value": 0.9912946150976246
+    },
+    "iou_threshold": 0.5,
+    "missing": 49,
+    "invalid": 0,
+    "wrong_target_below_thr": 21
+   },
+   "localization_source": "YOLO11n primary target",
+   "fine_grained_ap": {
+    "AP50_95": 0.8566553967523521,
+    "AP50": 0.9278998165015091,
+    "num_predictions": 7992,
+    "num_ground_truth": 8041,
+    "settings": {
+     "iouThrs": "0.50:0.05:0.95",
+     "recThrs": 101,
+     "maxDets": [
+      1,
+      10,
+      100
+     ],
+     "areaRng": "all"
+    },
+    "evaluator": "pycocotools COCOeval bbox"
+   }
+  },
+  "hybrid": {
+   "end_to_end_top1": {
+    "numerator": 7614,
+    "denominator": 8041,
+    "value": 0.9468971520955105
+   },
+   "end_to_end_top5": {
+    "numerator": 7940,
+    "denominator": 8041,
+    "value": 0.987439373212287
+   },
+   "predicted_crop_top1": {
+    "numerator": 7627,
+    "denominator": 7992,
+    "value": 0.9543293293293293
+   },
+   "predicted_crop_top5": {
+    "numerator": 7955,
+    "denominator": 7992,
+    "value": 0.9953703703703703
+   },
+   "matched_primary_top1": {
+    "numerator": 7614,
+    "denominator": 7971,
+    "value": 0.9552126458411743
+   },
+   "matched_primary_top5": {
+    "numerator": 7940,
+    "denominator": 7971,
+    "value": 0.9961109020198219
+   },
+   "localization": {
+    "population_count": 8041,
+    "mean_iou_valid_selected": {
+     "numerator": 7547.7288703947825,
+     "denominator": 7992,
+     "value": 0.9444105193186665
+    },
+    "mean_iou_zero_for_failures": {
+     "numerator": 7547.7288703947825,
+     "denominator": 8041,
+     "value": 0.9386554993651016
+    },
+    "primary_recall_at_iou": {
+     "numerator": 7971,
+     "denominator": 8041,
+     "value": 0.9912946150976246
+    },
+    "iou_threshold": 0.5,
+    "missing": 49,
+    "invalid": 0,
+    "wrong_target_below_thr": 21
+   },
+   "localization_source": "YOLO11n primary target",
+   "fine_grained_ap": {
+    "AP50_95": 0.8567502409289683,
+    "AP50": 0.9279888173148297,
+    "num_predictions": 7992,
+    "num_ground_truth": 8041,
+    "settings": {
+     "iouThrs": "0.50:0.05:0.95",
+     "recThrs": 101,
+     "maxDets": [
+      1,
+      10,
+      100
+     ],
+     "areaRng": "all"
+    },
+    "evaluator": "pycocotools COCOeval bbox"
+   }
+  }
+ },
+ "passport_production_mode": {
+  "mode": "hybrid",
+  "calibration_kind": "final",
+  "calibration_bundle": "cal_27205d54f127",
+  "caveat": null,
+  "sets_all_inputs": {
+   "coverage": {
+    "numerator": 7388,
+    "denominator": 8041,
+    "value": 0.9187911951249844
+   },
+   "mean_set_size": 2.131824399950255,
+   "median_set_size": 1.0,
+   "singleton": {
+    "numerator": 7538,
+    "denominator": 8041,
+    "value": 0.9374455913443601
+   },
+   "singleton_accuracy": {
+    "numerator": 7339,
+    "denominator": 7538,
+    "value": 0.9736004245157867
+   },
+   "empty": {
+    "numerator": 454,
+    "denominator": 8041,
+    "value": 0.056460639223977115
+   },
+   "specific_answer_rate": {
+    "numerator": 7538,
+    "denominator": 8041,
+    "value": 0.9374455913443601
+   }
+  },
+  "accepted": {
+   "retention": {
+    "numerator": 7900,
+    "denominator": 8041,
+    "value": 0.9824648675537868
+   },
+   "accepted_end_to_end_accuracy": {
+    "numerator": 7567,
+    "denominator": 7900,
+    "value": 0.9578481012658228
+   },
+   "threshold": 0.4,
+   "similarity_threshold": -1.0
+  },
+  "calibration_matched_primary": {
+   "n": 7971,
+   "excluded_miss_or_wrong_target": 70,
+   "ece_raw": 0.01529013927042107,
+   "ece_calibrated": {
+    "ece": 0.01576237466608959,
+    "n": 7971,
+    "bins": [
+     {
+      "bin": [
+       0.0,
+       0.1
+      ],
+      "count": 2,
+      "accuracy": 0.5,
+      "mean_confidence": 0.09324625024091145
+     },
+     {
+      "bin": [
+       0.1,
+       0.2
+      ],
+      "count": 15,
+      "accuracy": 0.2,
+      "mean_confidence": 0.14425023572748252
+     },
+     {
+      "bin": [
+       0.2,
+       0.3
+      ],
+      "count": 28,
+      "accuracy": 0.6785714285714286,
+      "mean_confidence": 0.2546270816291992
+     },
+     {
+      "bin": [
+       0.3,
+       0.4
+      ],
+      "count": 41,
+      "accuracy": 0.5853658536585366,
+      "mean_confidence": 0.3506187043020781
+     },
+     {
+      "bin": [
+       0.4,
+       0.5
+      ],
+      "count": 65,
+      "accuracy": 0.5692307692307692,
+      "mean_confidence": 0.4561754195381907
+     },
+     {
+      "bin": [
+       0.5,
+       0.6
+      ],
+      "count": 101,
+      "accuracy": 0.5841584158415841,
+      "mean_confidence": 0.5543215451481057
+     },
+     {
+      "bin": [
+       0.6,
+       0.7
+      ],
+      "count": 136,
+      "accuracy": 0.7573529411764706,
+      "mean_confidence": 0.6548738248293238
+     },
+     {
+      "bin": [
+       0.7,
+       0.8
+      ],
+      "count": 177,
+      "accuracy": 0.7853107344632768,
+      "mean_confidence": 0.7545261798087876
+     },
+     {
+      "bin": [
+       0.8,
+       0.9
+      ],
+      "count": 303,
+      "accuracy": 0.8976897689768977,
+      "mean_confidence": 0.8591595260778251
+     },
+     {
+      "bin": [
+       0.9,
+       1.0
+      ],
+      "count": 7103,
+      "accuracy": 0.9794453048007884,
+      "mean_confidence": 0.9880436785015152
+     }
+    ]
+   },
+   "nll_raw": 0.20362503726821798,
+   "nll_calibrated": 0.20418591639458367
+  }
+ },
+ "latency_ms": {
+  "detector_p50": 38.7,
+  "detector_p95": 53.8,
+  "features_and_heads_per_crop_mean_batched": 586.5116366366366,
+  "hardware": "Intel(R) Core(TM) i7-14650HX CPU, 12 torch threads, 24 logical cores",
+  "note": "offline batch timing, not user-visible latency"
+ },
+ "summary": {
+  "classical": {
+   "e2e_top1": 0.06305185922148987,
+   "e2e_top5": 0.14824026862330555,
+   "matched_top1": 0.09960707269155206,
+   "fg_AP50": 0.027242623005562717,
+   "loc_recall50": 0.6330058450441487
+  },
+  "deep": {
+   "e2e_top1": 0.9468971520955105,
+   "e2e_top5": 0.9873150105708245,
+   "matched_top1": 0.9552126458411743,
+   "fg_AP50": 0.9278998165015091,
+   "loc_recall50": 0.9912946150976246
+  },
+  "hybrid": {
+   "e2e_top1": 0.9468971520955105,
+   "e2e_top5": 0.987439373212287,
+   "matched_top1": 0.9552126458411743,
+   "fg_AP50": 0.9279888173148297,
+   "loc_recall50": 0.9912946150976246
+  }
+ },
+ "condition": {
+  "name": "clean",
+  "type": "none"
+ },
+ "runtime": {
+  "encoder": "onnx_fp32",
+  "encoder_precision": "fp32",
+  "head_runtime": {
+   "classical": "sklearn",
+   "deep": "sklearn",
+   "hybrid": "onnx_int8"
+  },
+  "head_int8_sha256": "eea3308bb5a0d958711c5c5f9670eb1fafe180a4363bf327cdddad255606a2c9"
+ },
+ "wall_seconds_this_run": 5319.4
+}

@@ -1,0 +1,507 @@
+{
+ "backbone": "ckpt_109253a42d72",
+ "learned_dim": 3840,
+ "ensemble_members": [
+  {
+   "arch": "convnext_base",
+   "embed_dim": 1024,
+   "own_classifier_tune_top1": 0.9558282208588957,
+   "own_classifier_tune_top5": 0.9975460122699387,
+   "temperature_tune": 0.6326
+  },
+  {
+   "arch": "efficientnet_v2_s",
+   "embed_dim": 1280,
+   "own_classifier_tune_top1": 0.9546012269938651,
+   "own_classifier_tune_top5": 0.9950920245398773,
+   "temperature_tune": 0.7094
+  },
+  {
+   "arch": "dinov2_vitb14",
+   "embed_dim": 1536,
+   "own_classifier_tune_top1": 0.9521472392638037,
+   "own_classifier_tune_top5": 0.9950920245398773,
+   "temperature_tune": 0.6309
+  }
+ ],
+ "backbone_status": "fine-tuned checkpoint",
+ "learned_feature_version": "ens3_pool3840_ckpt_109253a42d72",
+ "preprocess_version": "crop_squash384_bilinear_imagenetnorm_v1+crop_squash384_bilinear_imagenetnorm_v1+crop_squash336_bilinear_imagenetnorm_v1",
+ "classical_feature_version": "hc_v1",
+ "crop_policy": "annotation_margin0.05",
+ "train": {
+  "count": 6514,
+  "manifest_sha256": "a78aaf50b8171e4452179e8095dc54899ed16a280233a7152c3997b1fd87c179"
+ },
+ "tune": {
+  "count": 815,
+  "manifest_sha256": "0f54c77a26c98e021bf8472511f7db67e84e2cbc0258caa3048298efb0da79e3"
+ },
+ "population_note": "Tune partition, annotation (oracle) crops; development diagnostic, not test or end-to-end accuracy.",
+ "protocol": "Each head (incl. ablations) refit on train rows; C selected from the same fixed grid by tune top-1; PCA and scalers fit on train rows only.",
+ "heads": {
+  "deep": {
+   "spec": {
+    "use_learned": true,
+    "hc_groups": [],
+    "branch_balance": "per_feature"
+   },
+   "grid": [
+    {
+     "C": 0.005,
+     "tune_top1": 0.9570552147239264,
+     "tune_top5": 0.9987730061349693,
+     "tune_nll": 0.2804,
+     "train_top1": 0.9992324224746699,
+     "input_dim": 3840,
+     "fit_seconds": 6.3
+    },
+    {
+     "C": 0.02,
+     "tune_top1": 0.9570552147239264,
+     "tune_top5": 0.9987730061349693,
+     "tune_nll": 0.2366,
+     "train_top1": 0.9992324224746699,
+     "input_dim": 3840,
+     "fit_seconds": 8.4
+    },
+    {
+     "C": 0.1,
+     "tune_top1": 0.9595092024539877,
+     "tune_top5": 0.9987730061349693,
+     "tune_nll": 0.2314,
+     "train_top1": 0.9992324224746699,
+     "input_dim": 3840,
+     "fit_seconds": 8.0
+    }
+   ],
+   "selected": {
+    "C": 0.1,
+    "tune_top1": 0.9595092024539877,
+    "tune_top5": 0.9987730061349693,
+    "tune_nll": 0.2314,
+    "train_top1": 0.9992324224746699,
+    "input_dim": 3840,
+    "fit_seconds": 8.0
+   }
+  },
+  "hybrid": {
+   "spec": {
+    "use_learned": true,
+    "hc_groups": [
+     "hog",
+     "lbp",
+     "hsv",
+     "geometry",
+     "flags"
+    ],
+    "branch_balance": "per_feature"
+   },
+   "grid": [
+    {
+     "C": 0.005,
+     "tune_top1": 0.9570552147239264,
+     "tune_top5": 0.9987730061349693,
+     "tune_nll": 0.2805,
+     "train_top1": 0.9992324224746699,
+     "input_dim": 3904,
+     "fit_seconds": 9.7
+    },
+    {
+     "C": 0.02,
+     "tune_top1": 0.9570552147239264,
+     "tune_top5": 0.9987730061349693,
+     "tune_nll": 0.2371,
+     "train_top1": 0.9992324224746699,
+     "input_dim": 3904,
+     "fit_seconds": 10.3
+    },
+    {
+     "C": 0.1,
+     "tune_top1": 0.9595092024539877,
+     "tune_top5": 0.9975460122699387,
+     "tune_nll": 0.2314,
+     "train_top1": 0.9992324224746699,
+     "input_dim": 3904,
+     "fit_seconds": 11.3
+    }
+   ],
+   "selected": {
+    "C": 0.1,
+    "tune_top1": 0.9595092024539877,
+    "tune_top5": 0.9975460122699387,
+    "tune_nll": 0.2314,
+    "train_top1": 0.9992324224746699,
+    "input_dim": 3904,
+    "fit_seconds": 11.3
+   }
+  },
+  "hybrid_equal_variance": {
+   "spec": {
+    "use_learned": true,
+    "hc_groups": [
+     "hog",
+     "lbp",
+     "hsv",
+     "geometry",
+     "flags"
+    ],
+    "branch_balance": "equal_variance"
+   },
+   "grid": [
+    {
+     "C": 0.005,
+     "tune_top1": 0.9582822085889571,
+     "tune_top5": 0.9987730061349693,
+     "tune_nll": 0.3071,
+     "train_top1": 0.9992324224746699,
+     "input_dim": 3904,
+     "fit_seconds": 10.3
+    },
+    {
+     "C": 0.02,
+     "tune_top1": 0.9582822085889571,
+     "tune_top5": 0.9987730061349693,
+     "tune_nll": 0.2511,
+     "train_top1": 0.9992324224746699,
+     "input_dim": 3904,
+     "fit_seconds": 10.7
+    },
+    {
+     "C": 0.1,
+     "tune_top1": 0.9582822085889571,
+     "tune_top5": 0.9987730061349693,
+     "tune_nll": 0.2355,
+     "train_top1": 0.9992324224746699,
+     "input_dim": 3904,
+     "fit_seconds": 13.5
+    }
+   ],
+   "selected": {
+    "C": 0.005,
+    "tune_top1": 0.9582822085889571,
+    "tune_top5": 0.9987730061349693,
+    "tune_nll": 0.3071,
+    "train_top1": 0.9992324224746699,
+    "input_dim": 3904,
+    "fit_seconds": 10.3
+   }
+  },
+  "hybrid_no_hog": {
+   "spec": {
+    "use_learned": true,
+    "hc_groups": [
+     "lbp",
+     "hsv",
+     "geometry",
+     "flags"
+    ],
+    "branch_balance": "per_feature"
+   },
+   "grid": [
+    {
+     "C": 0.005,
+     "tune_top1": 0.9570552147239264,
+     "tune_top5": 0.9987730061349693,
+     "tune_nll": 0.2806,
+     "train_top1": 0.9992324224746699,
+     "input_dim": 3889,
+     "fit_seconds": 6.6
+    },
+    {
+     "C": 0.02,
+     "tune_top1": 0.9582822085889571,
+     "tune_top5": 0.9987730061349693,
+     "tune_nll": 0.237,
+     "train_top1": 0.9992324224746699,
+     "input_dim": 3889,
+     "fit_seconds": 8.3
+    },
+    {
+     "C": 0.1,
+     "tune_top1": 0.9595092024539877,
+     "tune_top5": 0.9987730061349693,
+     "tune_nll": 0.2287,
+     "train_top1": 0.9992324224746699,
+     "input_dim": 3889,
+     "fit_seconds": 9.7
+    }
+   ],
+   "selected": {
+    "C": 0.1,
+    "tune_top1": 0.9595092024539877,
+    "tune_top5": 0.9987730061349693,
+    "tune_nll": 0.2287,
+    "train_top1": 0.9992324224746699,
+    "input_dim": 3889,
+    "fit_seconds": 9.7
+   }
+  },
+  "hybrid_no_color_texture": {
+   "spec": {
+    "use_learned": true,
+    "hc_groups": [
+     "hog",
+     "geometry",
+     "flags"
+    ],
+    "branch_balance": "per_feature"
+   },
+   "grid": [
+    {
+     "C": 0.005,
+     "tune_top1": 0.9570552147239264,
+     "tune_top5": 0.9987730061349693,
+     "tune_nll": 0.2806,
+     "train_top1": 0.9992324224746699,
+     "input_dim": 3904,
+     "fit_seconds": 8.9
+    },
+    {
+     "C": 0.02,
+     "tune_top1": 0.9570552147239264,
+     "tune_top5": 0.9987730061349693,
+     "tune_nll": 0.2373,
+     "train_top1": 0.9992324224746699,
+     "input_dim": 3904,
+     "fit_seconds": 9.6
+    },
+    {
+     "C": 0.1,
+     "tune_top1": 0.9570552147239264,
+     "tune_top5": 0.9987730061349693,
+     "tune_nll": 0.2305,
+     "train_top1": 0.9992324224746699,
+     "input_dim": 3904,
+     "fit_seconds": 12.2
+    }
+   ],
+   "selected": {
+    "C": 0.005,
+    "tune_top1": 0.9570552147239264,
+    "tune_top5": 0.9987730061349693,
+    "tune_nll": 0.2806,
+    "train_top1": 0.9992324224746699,
+    "input_dim": 3904,
+    "fit_seconds": 8.9
+   }
+  },
+  "hybrid_no_geometry": {
+   "spec": {
+    "use_learned": true,
+    "hc_groups": [
+     "hog",
+     "lbp",
+     "hsv",
+     "flags"
+    ],
+    "branch_balance": "per_feature"
+   },
+   "grid": [
+    {
+     "C": 0.005,
+     "tune_top1": 0.9570552147239264,
+     "tune_top5": 0.9987730061349693,
+     "tune_nll": 0.281,
+     "train_top1": 0.9992324224746699,
+     "input_dim": 3904,
+     "fit_seconds": 8.6
+    },
+    {
+     "C": 0.02,
+     "tune_top1": 0.9570552147239264,
+     "tune_top5": 0.9987730061349693,
+     "tune_nll": 0.2376,
+     "train_top1": 0.9992324224746699,
+     "input_dim": 3904,
+     "fit_seconds": 9.6
+    },
+    {
+     "C": 0.1,
+     "tune_top1": 0.9595092024539877,
+     "tune_top5": 0.9987730061349693,
+     "tune_nll": 0.2313,
+     "train_top1": 0.9992324224746699,
+     "input_dim": 3904,
+     "fit_seconds": 12.0
+    }
+   ],
+   "selected": {
+    "C": 0.1,
+    "tune_top1": 0.9595092024539877,
+    "tune_top5": 0.9987730061349693,
+    "tune_nll": 0.2313,
+    "train_top1": 0.9992324224746699,
+    "input_dim": 3904,
+    "fit_seconds": 12.0
+   }
+  },
+  "deep_pool": {
+   "spec": {
+    "fusion": "log-linear pooling of member classifiers",
+    "classical_weight": 0
+   },
+   "grid": [
+    {
+     "classical_weight": 0,
+     "tune_top1": 0.9619631901840491,
+     "tune_top5": 1.0,
+     "tune_nll": 0.2162,
+     "input_dim": 3840
+    }
+   ],
+   "selected": {
+    "classical_weight": 0,
+    "tune_top1": 0.9619631901840491,
+    "tune_top5": 1.0,
+    "tune_nll": 0.2162,
+    "input_dim": 3840
+   }
+  },
+  "hybrid_pool_w0": {
+   "spec": {
+    "fusion": "log-linear pooling of member classifiers",
+    "classical_weight": 0
+   },
+   "grid": [
+    {
+     "classical_weight": 0,
+     "tune_top1": 0.9619631901840491,
+     "tune_top5": 1.0,
+     "tune_nll": 0.2162,
+     "input_dim": 3840
+    }
+   ],
+   "selected": {
+    "classical_weight": 0,
+    "tune_top1": 0.9619631901840491,
+    "tune_top5": 1.0,
+    "tune_nll": 0.2162,
+    "input_dim": 3840
+   }
+  },
+  "hybrid_pool_w0.05": {
+   "spec": {
+    "fusion": "log-linear pooling of member classifiers",
+    "classical_weight": 0.05
+   },
+   "grid": [
+    {
+     "classical_weight": 0.05,
+     "tune_top1": 0.9595092024539877,
+     "tune_top5": 1.0,
+     "tune_nll": 0.2164,
+     "input_dim": 5656
+    }
+   ],
+   "selected": {
+    "classical_weight": 0.05,
+    "tune_top1": 0.9595092024539877,
+    "tune_top5": 1.0,
+    "tune_nll": 0.2164,
+    "input_dim": 5656
+   }
+  },
+  "hybrid_pool_w0.1": {
+   "spec": {
+    "fusion": "log-linear pooling of member classifiers",
+    "classical_weight": 0.1
+   },
+   "grid": [
+    {
+     "classical_weight": 0.1,
+     "tune_top1": 0.9595092024539877,
+     "tune_top5": 0.9987730061349693,
+     "tune_nll": 0.2169,
+     "input_dim": 5656
+    }
+   ],
+   "selected": {
+    "classical_weight": 0.1,
+    "tune_top1": 0.9595092024539877,
+    "tune_top5": 0.9987730061349693,
+    "tune_nll": 0.2169,
+    "input_dim": 5656
+   }
+  },
+  "hybrid_pool_w0.2": {
+   "spec": {
+    "fusion": "log-linear pooling of member classifiers",
+    "classical_weight": 0.2
+   },
+   "grid": [
+    {
+     "classical_weight": 0.2,
+     "tune_top1": 0.9595092024539877,
+     "tune_top5": 0.9987730061349693,
+     "tune_nll": 0.2188,
+     "input_dim": 5656
+    }
+   ],
+   "selected": {
+    "classical_weight": 0.2,
+    "tune_top1": 0.9595092024539877,
+    "tune_top5": 0.9987730061349693,
+    "tune_nll": 0.2188,
+    "input_dim": 5656
+   }
+  }
+ },
+ "artifacts": {
+  "deep": {
+   "path": "heads\\deep_ckpt_109253a42d72_C0.1.joblib",
+   "sha256": "11b12241900106a408bbf2d5b24718dc10de8047dc2e0070adea20b1cc51fe11",
+   "bytes": 6117897
+  },
+  "hybrid": {
+   "path": "heads\\hybrid_ckpt_109253a42d72_C0.1.joblib",
+   "sha256": "1f40bf1cd4e2320fdff221f2133ee392dfbccef005a7225d691f248d05464285",
+   "bytes": 7210409
+  },
+  "hybrid_equal_variance": {
+   "path": "heads\\hybrid_equal_variance_ckpt_109253a42d72_C0.005.joblib",
+   "sha256": "ccf124dde7c8d5f6be9309d3c7be828ef61bba2d03aafe8f35dec06af9e22fc7",
+   "bytes": 7210425
+  },
+  "hybrid_no_hog": {
+   "path": "heads\\hybrid_no_hog_ckpt_109253a42d72_C0.1.joblib",
+   "sha256": "6ca3e4a3f20b702ae2cced5369f06051ecc375775ee49d86beb7cce633777938",
+   "bytes": 6220313
+  },
+  "hybrid_no_color_texture": {
+   "path": "heads\\hybrid_no_color_texture_ckpt_109253a42d72_C0.005.joblib",
+   "sha256": "4d2bfb501cdcd8cb0fe6636a76f5686ce6d92e1ef4fe63a3593dbdf256d476be",
+   "bytes": 7187561
+  },
+  "hybrid_no_geometry": {
+   "path": "heads\\hybrid_no_geometry_ckpt_109253a42d72_C0.1.joblib",
+   "sha256": "3a50357cf23eb3a4d3df60cfddeba726b56bc8022197f48fd07f2e5195443ba5",
+   "bytes": 7206057
+  },
+  "deep_pool": {
+   "path": "heads\\deep_pool_ckpt_109253a42d72.joblib",
+   "sha256": "b30b6bfc0ce62c659edf1709d18a1802b37561ceeb31556fcd6930e47e9f98d3",
+   "bytes": 6025168
+  },
+  "hybrid_pool_w0": {
+   "path": "heads\\hybrid_pool_w0_ckpt_109253a42d72.joblib",
+   "sha256": "b30b6bfc0ce62c659edf1709d18a1802b37561ceeb31556fcd6930e47e9f98d3",
+   "bytes": 6025168
+  },
+  "hybrid_pool_w0.05": {
+   "path": "heads\\hybrid_pool_w0.05_ckpt_109253a42d72.joblib",
+   "sha256": "1503c892958e6f6eb0119ca3135e1f84156a54bac7d4412094e183291114deca",
+   "bytes": 8901840
+  },
+  "hybrid_pool_w0.1": {
+   "path": "heads\\hybrid_pool_w0.1_ckpt_109253a42d72.joblib",
+   "sha256": "c88dc90701551e8a649dbbb5aaf5bc4dbfc8eed235c6a6c0b3b6354d9edc411c",
+   "bytes": 8901840
+  },
+  "hybrid_pool_w0.2": {
+   "path": "heads\\hybrid_pool_w0.2_ckpt_109253a42d72.joblib",
+   "sha256": "d49271ea3b6a559a298046142e0854054c1bc28a608a659d1a6512651e0bc521",
+   "bytes": 8901840
+  }
+ }
+}

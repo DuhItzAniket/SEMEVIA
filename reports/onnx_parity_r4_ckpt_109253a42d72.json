@@ -1,0 +1,31 @@
+{
+ "backbone_tag": "ckpt_109253a42d72",
+ "onnx_sha256": "4d18583b11be27b6eeebfe7ee8ea3b5ca3c611c96b97dedb51b2efbf9bdbc29a",
+ "population": {
+  "partition": "tune",
+  "count": 815,
+  "crops": "annotation"
+ },
+ "max_abs_embedding_diff": 4.5299530029296875e-05,
+ "heads": {
+  "deep_pool": {
+   "same_argmax": 815,
+   "of": 815,
+   "max_abs_logit_diff": 1.9625258508959575e-05
+  },
+  "hybrid_pool_w0": {
+   "same_argmax": 815,
+   "of": 815,
+   "max_abs_logit_diff": 1.9625258508959575e-05
+  }
+ },
+ "served_heads": [
+  "deep_pool",
+  "hybrid_pool_w0"
+ ],
+ "checked_heads_are_served": true,
+ "rule": "max abs embedding diff <= 1e-3 and all argmax equal",
+ "passed": true,
+ "threads": 12,
+ "wall_seconds": 1169.9
+}

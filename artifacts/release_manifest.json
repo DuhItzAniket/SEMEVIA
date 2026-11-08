@@ -1,6 +1,6 @@
 {
- "bundle_id": "ft_ckpt_98b1fb55cc6e_f3734d4f40",
- "note": "Fine-tuned bundle: YOLO11n detector + fine-tuned EfficientNet-B0 (effb0_r3, 21 fine-tuning epoch(s), best tune top-1 0.9485) + classical/deep/hybrid heads + final calibration.",
+ "bundle_id": "ens_ckpt_109253a42d72_461a1a1755",
+ "note": "Fine-tuned bundle: YOLO11n detector + fine-tuned three-model ensemble: ConvNeXt-Base 384 px (convnext_b_r4, tune top-1 0.9558) + EfficientNetV2-S 384 px (effv2s_r4, tune top-1 0.9546) + DINOv2 ViT-B/14 336 px (dinov2_b_r4, tune top-1 0.9534) + classical/deep/hybrid heads + final calibration.",
  "assets": [
   {
    "name": "yolo11n.pt",
@@ -11,16 +11,20 @@
    "license": "AGPL-3.0 (Ultralytics); COCO-pretrained weights used unmodified"
   },
   {
-   "name": "backbone_ckpt_98b1fb55cc6e.pth",
-   "path": "artifacts/store/release/backbone_ckpt_98b1fb55cc6e.pth",
-   "sha256": "f553f2e5a8ce431460f9355cbb9a6590e1cec0bb005701c5680b1f3f43f1ac2d",
-   "bytes": 17335257,
+   "name": "backbone_ckpt_109253a42d72.pth",
+   "path": "artifacts/store/release/backbone_ckpt_109253a42d72.pth",
+   "sha256": "109253a42d72b6c2fa9580436d7832bcc7cb203351607f75c39c2f582dac537b",
+   "bytes": 781407299,
    "optional": true,
-   "url": "https://github.com/DuhItzAniket/SEMEVIA/releases/download/model-v3/backbone_ckpt_98b1fb55cc6e.pth",
-   "status": "fine-tuned EfficientNet-B0 (effb0_r3, 21 fine-tuning epoch(s), best tune top-1 0.9485)",
-   "source_checkpoint": "best_finetuned.pt",
-   "source_checkpoint_sha256": "98b1fb55cc6eb6170d767fc4c10c1f07e02ceac073610a299885f732ae4602db",
-   "public_storage": "GitHub Release model-v3"
+   "url": null,
+   "status": "fine-tuned three-model ensemble: ConvNeXt-Base 384 px (convnext_b_r4, tune top-1 0.9558) + EfficientNetV2-S 384 px (effv2s_r4, tune top-1 0.9546) + DINOv2 ViT-B/14 336 px (dinov2_b_r4, tune top-1 0.9534)",
+   "source_checkpoint": "ens_r4.pth",
+   "source_checkpoints_sha256": [
+    "08a45bd8d516b2d618e5e15addc53a9c539f47ece42d2fffc22c14c209eb4dfd",
+    "bdcd546e9fa1227c483293d352730d66900f21c8b62cd12708ddd1682333af92",
+    "6b364986f5c6274a3aa2bc4c0708cf55f780c0c7643d9611ac6ab9e13817b302"
+   ],
+   "public_storage": "not yet published"
   },
   {
    "name": "head_classical.joblib",
@@ -29,66 +33,74 @@
    "bytes": 1471049,
    "url": "https://github.com/DuhItzAniket/SEMEVIA/releases/download/model-v3/head_classical.joblib",
    "optional": true,
-   "source": "heads/classical_hc_v1_C0.005.joblib (fit_heads.py, backbone ckpt_98b1fb55cc6e)",
+   "source": "heads/classical_hc_v1_C0.005.joblib (fit_heads.py, backbone ckpt_109253a42d72)",
    "public_storage": "GitHub Release model-v3"
   },
   {
    "name": "head_deep.joblib",
    "path": "artifacts/store/release/heads/deep.joblib",
-   "sha256": "a9209777ea6b55a925d3a6db855f71d75a2f53c3e40e6a3a945d1be3343dad2f",
-   "bytes": 2042361,
-   "url": "https://github.com/DuhItzAniket/SEMEVIA/releases/download/model-v3/head_deep.joblib",
+   "sha256": "b30b6bfc0ce62c659edf1709d18a1802b37561ceeb31556fcd6930e47e9f98d3",
+   "bytes": 6025168,
+   "url": null,
    "optional": true,
-   "source": "heads/deep_ckpt_98b1fb55cc6e_C0.1.joblib (fit_heads.py, backbone ckpt_98b1fb55cc6e)",
-   "public_storage": "GitHub Release model-v3"
+   "source": "heads/deep_pool_ckpt_109253a42d72.joblib (fit_heads.py, backbone ckpt_109253a42d72)",
+   "public_storage": "not yet published; clean builds run detection-only until a public URL is added"
   },
   {
    "name": "head_hybrid.joblib",
    "path": "artifacts/store/release/heads/hybrid.joblib",
-   "sha256": "696ccd3b3d4cd48496029aa1dbd9bd623c4657fdc3cf6d5ae9f322b6f64003eb",
-   "bytes": 3134873,
-   "url": "https://github.com/DuhItzAniket/SEMEVIA/releases/download/model-v3/head_hybrid.joblib",
+   "sha256": "b30b6bfc0ce62c659edf1709d18a1802b37561ceeb31556fcd6930e47e9f98d3",
+   "bytes": 6025168,
+   "url": null,
    "optional": true,
-   "source": "heads/hybrid_ckpt_98b1fb55cc6e_C0.02.joblib (fit_heads.py, backbone ckpt_98b1fb55cc6e)",
-   "public_storage": "GitHub Release model-v3"
+   "source": "heads/hybrid_pool_w0_ckpt_109253a42d72.joblib (fit_heads.py, backbone ckpt_109253a42d72)",
+   "public_storage": "not yet published; clean builds run detection-only until a public URL is added"
   },
   {
    "name": "head_hybrid_int8.onnx",
    "path": "artifacts/store/release/heads/hybrid_int8.onnx",
-   "sha256": "6acf0061e332561231616b89c7f12b83d393a040bed427ff8e0ac333b0bb4c3f",
-   "bytes": 264976,
+   "sha256": "eea3308bb5a0d958711c5c5f9670eb1fafe180a4363bf327cdddad255606a2c9",
+   "bytes": 754192,
    "url": null,
    "optional": true,
    "derived_from": "head_hybrid.joblib",
-   "derived_from_sha256": "696ccd3b3d4cd48496029aa1dbd9bd623c4657fdc3cf6d5ae9f322b6f64003eb",
+   "derived_from_sha256": "b30b6bfc0ce62c659edf1709d18a1802b37561ceeb31556fcd6930e47e9f98d3",
    "recipe": "logistic coefficients -> ONNX MatMul+Add (opset 17, IR 10); onnxruntime quantize_dynamic QInt8 per-tensor weights (MatMulInteger); onnx 1.23.2 / onnxruntime 1.31.1",
-   "source": "src/models/head_onnx.py (policy report reports/optimization_head_hybrid_ckpt_98b1fb55cc6e.json)"
+   "source": "src/models/head_onnx.py (policy report reports/optimization_head_hybrid_ckpt_109253a42d72.json)"
+  },
+  {
+   "name": "encoder_fp32.onnx",
+   "path": "artifacts/store/release/encoder_fp32.onnx",
+   "sha256": "4d18583b11be27b6eeebfe7ee8ea3b5ca3c611c96b97dedb51b2efbf9bdbc29a",
+   "bytes": 777596879,
+   "url": null,
+   "optional": true,
+   "parity_max_abs_diff": 1.7881393432617188e-05,
+   "source": "python -m src.models.export_onnx (parity-gated export of the backbone above)"
   },
   {
    "name": "reference_index.npz",
    "path": "artifacts/store/release/reference_index.npz",
-   "sha256": "f069801e03a460fd4fa1854692370998680220a2afdf0a2eb71eee3314865e35",
-   "bytes": 1542480,
-   "url": "https://github.com/DuhItzAniket/SEMEVIA/releases/download/model-v3/reference_index.npz",
+   "sha256": "97563d50dc01ad743901a06bc73daa4242272cd520e456e809bc52c457074d5e",
+   "bytes": 4553040,
+   "url": null,
    "optional": true,
-   "source": "scripts/build_references.py (training split only)",
-   "public_storage": "GitHub Release model-v3"
+   "source": "scripts/build_references.py (training split only)"
   },
   {
    "name": "reference_index.json",
    "path": "artifacts/store/release/reference_index.json",
-   "sha256": "119afd6ed948840981d2db72a5164af6461e81b1a5cfdbb5777f8c5c7a9a37d8",
-   "bytes": 176,
-   "url": "https://github.com/DuhItzAniket/SEMEVIA/releases/download/model-v3/reference_index.json",
+   "sha256": "7d3ba7de39ab763377ba3d8997fddac3cc0329f0421e4bed88ac25a98d77b781",
+   "bytes": 255,
+   "url": null,
    "optional": true,
-   "source": "scripts/build_references.py (training split only)",
-   "public_storage": "GitHub Release model-v3"
+   "source": "scripts/build_references.py (training split only)"
   },
   {
    "name": "calibration_final.json",
    "path": "artifacts/calibration_final.json",
-   "sha256": "2639fd3dfdef6f7e6596d930af9620d0787f51881a94f5b4b9862c868bf03c6e",
-   "bytes": 1732,
+   "sha256": "9b321c948571980fecb673a07d581b50f5866092ad8a86b0b889f743d7a3f8b6",
+   "bytes": 1883,
    "url": null,
    "optional": true,
    "in_git": true,

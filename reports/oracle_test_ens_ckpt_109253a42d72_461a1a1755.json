@@ -1,0 +1,69 @@
+{
+ "threads": 12,
+ "protocol": "standard Stanford Cars classification: ground-truth box crop (margin 0.05), no detector",
+ "partition": "test",
+ "bundle_id": "ens_ckpt_109253a42d72_461a1a1755",
+ "encoder_input_size": 384,
+ "encoder_input_sizes": [
+  384,
+  384,
+  336
+ ],
+ "members": [
+  "convnext_base",
+  "efficientnet_v2_s",
+  "dinov2_vitb14"
+ ],
+ "encoder_runtime": "onnx_fp32",
+ "hybrid_head_runtime": "onnx_int8",
+ "served_heads": {
+  "deep": "deep_pool",
+  "hybrid": "hybrid_pool_w0"
+ },
+ "preregistered_in": "Iteration v2 (r4) decision record",
+ "population": {
+  "count": 8041,
+  "manifest_sha256": "5eb7f6150857e11078a7ff50d08d5905badcd259d2159187a4c27cf5412cb531"
+ },
+ "modes": {
+  "classical": {
+   "top1": {
+    "numerator": 1573,
+    "denominator": 8041,
+    "value": 0.19562243502051985
+   },
+   "top5": {
+    "numerator": 3285,
+    "denominator": 8041,
+    "value": 0.4085312772043278
+   }
+  },
+  "deep": {
+   "top1": {
+    "numerator": 7678,
+    "denominator": 8041,
+    "value": 0.9548563611491108
+   },
+   "top5": {
+    "numerator": 8006,
+    "denominator": 8041,
+    "value": 0.9956473075488124
+   }
+  },
+  "hybrid": {
+   "top1": {
+    "numerator": 7678,
+    "denominator": 8041,
+    "value": 0.9548563611491108
+   },
+   "top5": {
+    "numerator": 8006,
+    "denominator": 8041,
+    "value": 0.9956473075488124
+   }
+  }
+ },
+ "note": "Comparable to published classification results; SEMEVIA's headline metric is the stricter end-to-end top-1 in reports/e2e_<partition>_<bundle>.json.",
+ "wall_seconds": 4965.3,
+ "served_heads_note": "label corrected afterwards from artifacts/release_config.json: at run time src.release.recognition_config did not pass 'served_heads' through, so the default names were printed; the head files scored were the released ones (head_deep.joblib, head_hybrid.joblib = deep_pool, hybrid_pool_w0). No metric changed."
+}
