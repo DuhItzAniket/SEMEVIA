@@ -186,6 +186,51 @@ def r4_oracle_preregistered() -> bool:
     return "ground-truth-crop oracle" in " ".join(t[i:j if j > 0 else None].split())
 
 
+def r4_record_dates() -> tuple[str | None, str | None]:
+    """(date the r4 decision record was written, date the oracle study was added to it), read from NEXT.md."""
+    p = ROOT / "NEXT.md"
+    if not p.exists():
+        return None, None
+    t = p.read_text(encoding="utf-8")
+    i = t.find(f"## {R4_RECORD}")
+    if i < 0:
+        return None, None
+    j = t.find("\n## ", i + 1)
+    sec = " ".join(t[i:j if j > 0 else None].split())
+    w = re.search(r"written (\d{4}-\d{2}-\d{2})", sec)
+    a = re.search(r"ground-truth-crop oracle.*?added to this record on (\d{4}-\d{2}-\d{2})", sec)
+    return (w.group(1) if w else None), (a.group(1) if a else None)
+
+
+def oracle_test_use_text(orc: dict, orc_f: str, n_earlier: int, cite: bool = True) -> str:
+    """Disclosure of the current bundle's ground-truth-crop test run as a test-split use."""
+    written, added = r4_record_dates()
+    pre = orc.get("preregistered_in")
+    return (f"The ground-truth-crop oracle study of this bundle ("
+            + (f"`reports/{orc_f}`, " if cite else "") + f"{orc['population']['count']:,} test images) is a further use of the test split, ground-truth-crop test use number {n_earlier + 1}"
+            + (f"; it is pre-registered in NEXT.md \"{pre}\"" if pre else "; it has no pre-registration record")
+            + (f", added to that record on {added} as an amendment to the record written {written}, before any r4 test "
+               f"number existed" if added and written else "")
+            + "; no decision depends on it.")
+
+
+def bb_label(rc: dict) -> str:
+    """An archived release's backbone label, with its epoch count spelled out: the count in backbone_status is the best
+    (released) fine-tuning epoch, not the number of epochs fine-tuned (reports/training/<run>_summary.json)."""
+    lab = rc.get("backbone_status", "")
+    m = re.search(r"\((\w+), (\d+) fine-tuning epoch\(s\)", lab)
+    p = ROOT / f"reports/training/{m.group(1)}_summary.json" if m else None
+    if not (p and p.exists()):
+        return lab
+    s = json.loads(p.read_text(encoding="utf-8"))
+    best = member_info(s, {})["best_ep"]
+    if best != int(m.group(2)):
+        raise SystemExit(f"{rc.get('bundle_id')}: backbone label epoch {m.group(2)} != best fine-tuning epoch {best} "
+                         f"in {p.relative_to(ROOT)}")
+    return lab.replace(m.group(0), f"({m.group(1)}, best fine-tuning epoch {best} of "
+                                   f"{s['finetune_epochs_completed']} completed")
+
+
 def oracle_absent_text(bundle: str, readme: bool = False) -> str:
     if r4_oracle_preregistered():
         return ("standard protocol (ground-truth car crop): pending (pre-registered in NEXT.md as part of this iteration's "
@@ -533,6 +578,7 @@ def main() -> None:
     if final:
         earlier_e2e = [Path(f).name for f in glob.glob(str(ROOT / "reports/e2e_test_*.json")) if bundle not in f]
         earlier_orc = [Path(f).name for f in glob.glob(str(ROOT / "reports/oracle_test_*.json")) if bundle not in f]
+        orc_now, orc_now_f = find(f"oracle_test_{bundle}.json")
         n_stress = len({Path(f).name.split("stress_test_")[1] for f in glob.glob(str(ROOT / "reports/robustness_stress_test_*.json"))})
         n_neg = len(glob.glob(str(ROOT / "reports/negatives_test_*.json")))
         status.append(f"Final values below come from the official Stanford Cars test split ({test['population']['count']:,} images), "
@@ -543,6 +589,7 @@ def main() -> None:
                       + " (files `reports/e2e_test_*.json`, `reports/oracle_test_*.json`; see Model iterations)."
                       + (f" This run is end-to-end test use number {len(earlier_e2e) + 1}, pre-registered in NEXT.md "
                          f"\"{R4_RECORD}\"." if sel_cur else "")
+                      + (" " + oracle_test_use_text(orc_now, orc_now_f, len(earlier_orc)) if orc_now else "")
                       + (f" The {rob['count']}-image test stress subset" if rob else " The test stress subset")
                       + f" has been run for {n_stress} bundle(s) and the "
                       + (f"{neg['count']} " if neg else "") + f"held-out negatives "
@@ -612,13 +659,41 @@ def main() -> None:
           f"{deep_pre} and ImageNet mean/std normalisation.", ""]
     hspec = (((heads or {}).get("heads") or {}).get(sv["hybrid"]) or {}).get("spec") or {}
     if "classical_weight" in hspec:
+        wsel = ""
+        if sel_cur:
+            row = sel["end_to_end_top1"][sel["rule"]["detector"]]
+            pool = {k: v for k, v in row.items() if k.startswith("hybrid_pool_w")}
+            best_n = pool[sv["hybrid"]]["numerator"] if sv["hybrid"] in pool else None
+            ties = [k for k, v in pool.items() if v["numerator"] == best_n and k != sv["hybrid"]]
+            wsel = (f"chosen by the pre-registered rule on tune end-to-end top-1, detector {sel['rule']['detector']}, "
+                    f"`reports/select_r4_tune.json`: "
+                    + ", ".join(f"`{k}` {frac(v)}" for k, v in pool.items())
+                    + (f"; `{sv['hybrid']}` tied with {', '.join(f'`{k}`' for k in ties)} and the tie went to the first "
+                       f"listed head" if ties else ""))
+        else:
+            wsel = f"chosen on tune, `reports/{heads_f}`"
+        same_txt = ""
+        if heads_identical(heads, sv):
+            sha = heads["artifacts"][sv["hybrid"]]["sha256"][:12]
+            if hr_cur == "sklearn":
+                same_txt = (f"; the weight is 0, so the served hybrid head is the same file as the served deep head (sha256 "
+                            f"`{sha}`), deep and hybrid results are identical by construction, and the classical branch "
+                            f"only drives classical mode and the views")
+            else:
+                t5 = ""
+                if final:
+                    td, th = test["modes"]["deep"]["end_to_end_top5"], test["modes"]["hybrid"]["end_to_end_top5"]
+                    t5 = (f" (test end-to-end top-5 deep {td['numerator']}/{td['denominator']} vs hybrid "
+                          f"{th['numerator']}/{th['denominator']}, `reports/{test_f}`)")
+                same_txt = (f"; the weight is 0, so the served hybrid head comes from the same joblib as the served deep "
+                            f"head (sha256 `{sha}`), but only the hybrid head is served as its derived `{hr_cur}` graph "
+                            f"(hybrid head runtime, section 4) while deep uses the joblib, so deep and hybrid results are "
+                            f"identical apart from INT8 rounding{t5}, and the classical branch only drives classical mode "
+                            f"and the views")
         L += [f"Role of the classical branch: it gives the interpretable views and measurements shown in the app and a fully "
               f"classical mode (contour box plus handcrafted features); the served hybrid head `{sv['hybrid']}` adds the "
-              f"classical head's logits to the pooled member logits with weight {hspec['classical_weight']} (chosen on tune, "
-              f"`reports/{heads_f}`)"
-              + ("; the weight is 0, so the served hybrid head is the same file as the served deep head, deep and hybrid "
-                 "results are identical by construction (apart from the runtime of the served hybrid graph, section 4), and "
-                 "the classical branch only drives classical mode and the views" if heads_identical(heads, sv) else "")
+              f"classical head's logits to the pooled member logits with weight {hspec['classical_weight']} ({wsel})"
+              + same_txt
               + ". Fusion-(i) heads that concatenate PCA handcrafted features with the fine-tuned encoders' embeddings are "
                 "reported as candidates (sections 1 and 7); their stress-condition effect is not measured.", ""]
     else:
@@ -648,11 +723,11 @@ def main() -> None:
                              else (None, None))
                 pm_old = fz_old.get("production_mode", "?")
                 tcell = frac(tn_old["modes"][pm_old]["end_to_end_top1"]) if tn_old and pm_old in tn_old["modes"] else "n/a"
-                L.append(f"| {name} (superseded) | {rc_old['backbone_status']} | {det_variant(fz_old)} | "
+                L.append(f"| {name} (superseded) | {bb_label(rc_old)} | {det_variant(fz_old)} | "
                          f"{fz_old.get('encoder_runtime', 'torch')} | {head_label[fz_old.get('hybrid_head_runtime', 'sklearn')]} | "
                          f"{rule_txt(fz_old.get('reject') or {})} | {pm_old} | {tcell} | " + tail)
             else:
-                L.append(f"| {name} (superseded) | {rc_old['backbone_status']} | "
+                L.append(f"| {name} (superseded) | {bb_label(rc_old)} | "
                          f"{head_label[fz_old.get('hybrid_head_runtime', 'sklearn')]} | {fz_old.get('production_mode', '?')} | " + tail)
         if ext:
             pm_cur = (freeze or {}).get("production_mode") or (sel["rule"]["production_mode"] if sel_cur else "?")
@@ -752,8 +827,12 @@ def main() -> None:
                 orc_note = ("the same backbone and heads with the FP32 hybrid head (r3; not re-run for r3-int8, as "
                             "pre-registered; deep and classical are unchanged)")
         if orc:
+            use_txt = ""
+            if bundle in orc_f:
+                n_prev = len([f for f in glob.glob(str(ROOT / "reports/oracle_test_*.json")) if bundle not in f])
+                use_txt = " " + oracle_test_use_text(orc, orc_f, n_prev, cite=False)
             L += [f"Standard Stanford Cars protocol on {orc_note} (classify the ground-truth car region, no "
-                  f"detector; the usual way published results are reported; `reports/{orc_f}`):", "",
+                  f"detector; the usual way published results are reported; `reports/{orc_f}`).{use_txt}", "",
                   "| Mode | Top-1 (ground-truth crop) | Top-5 (ground-truth crop) |", "|---|---|---|"]
             L += [f"| {m} | {frac(orc['modes'][m]['top1'])} | {frac(orc['modes'][m]['top5'])} |" for m in MODES] + [""]
         elif sel_cur:
@@ -795,7 +874,10 @@ def main() -> None:
             elif heads_identical(heads, sv):
                 verdict = (f"the served deep and hybrid heads come from the same file and hybrid is served as its "
                            f"`{hr_cur}` graph, so they are identical apart from INT8 rounding (top-1 agreement "
-                           + (pct(dmh["top1_agreement"]) if dmh.get("top1_agreement") is not None
+                           + ((f"{100 * dmh['top1_agreement']:.2f}%"
+                               + (f", {round(dmh['top1_agreement'] * dmh['scored_in_both'])}/{dmh['scored_in_both']} images "
+                                  f"scored in both" if dmh.get("scored_in_both") else ""))
+                              if dmh.get("top1_agreement") is not None
                               else "not recorded in the extra report") + ").")
             else:
                 verdict = ("so no significant difference was detected on test (this is not a test of equivalence)."
@@ -877,7 +959,26 @@ def main() -> None:
     if sizes:
         L += [f"Release bundle files (`artifacts/release_manifest.json`, bundle `{bundle}`):", "",
               "| File | Size |", "|---|---|"] + [f"| {n} | {mb(b)} |" for n, b in sizes.items()]
-        L += [f"| **total** | **{mb(sum(sizes.values()))}** |", ""]
+        L += [f"| **total (sum of manifest entries)** | **{mb(sum(sizes.values()))}** |"]
+        by_sha, dup = {}, []
+        for a in manifest["assets"]:
+            if "bytes" not in a:
+                continue
+            if a.get("sha256") and a["sha256"] in by_sha:
+                dup.append((by_sha[a["sha256"]]["name"], a["name"], a["sha256"][:12]))
+            else:
+                by_sha[a.get("sha256") or a["name"]] = a
+        if dup:
+            L += [f"| **total, distinct files (by sha256)** | **{mb(sum(a['bytes'] for a in by_sha.values()))}** |", "",
+                  "Duplicates in the manifest: " + "; ".join(f"`{x}` and `{y}` are the same file (sha256 `{h}`)"
+                                                             for x, y, h in dup) + "."]
+        onnx_enc = next((a for a in manifest["assets"] if a["name"].startswith("encoder_") and a["name"].endswith(".onnx")), None)
+        if onnx_enc and enc_rt == "onnx_fp32":
+            L += ["",
+                  f"Both encoder files are listed: classification runs on `{onnx_enc['name']}` (encoder runtime "
+                  f"`{enc_rt}`), which is exported from the PyTorch checkpoint `{next((a['name'] for a in manifest['assets'] if a['name'].endswith('.pth')), '?')}` "
+                  f"(manifest `source` of the ONNX file)."]
+        L += [""]
     if final and "latency_ms" in test:
         lt = test["latency_ms"]
         L += [f"Offline test-run timing ({lt['hardware']}; {lt['note']}): detector p50 {lt['detector_p50']:.1f} ms, "
@@ -930,8 +1031,13 @@ def main() -> None:
               f"{pct(opth['accuracy']['onnx_int8']['tune_top1'])} (INT8), top-1 agreement with FP32 "
               f"{pct(opth['int8_vs_fp32']['top1_agreement'])}, max centred logit difference "
               f"{opth['int8_vs_fp32']['max_abs_centered_logit_diff']:.3f}; head-only latency p50 "
-              f"{lh['onnx_fp32']['p50_ms'] * 1000:.0f} us (ONNX FP32) vs {lh['onnx_int8']['p50_ms'] * 1000:.0f} us (INT8) "
-              f"(passes the policy: {opth.get('int8_passes_policy')}). {opth.get('note', '')}"
+              f"{lh['onnx_fp32']['p50_ms'] * 1000:.0f} us (ONNX FP32) vs {lh['onnx_int8']['p50_ms'] * 1000:.0f} us (INT8)"
+              + (f" ({lh['hardware']}, {lh['onnx_int8'].get('runs', '?')} runs)"
+                 if lh.get("hardware") else "")
+              + f" (passes the policy: {opth.get('int8_passes_policy')}). "
+              + (opth.get("note", "").replace("measured on the hardware above", "head-only latency measured on the "
+                                                                                  "hardware named with it")
+                 if lh.get("hardware") else opth.get("note", ""))
               + ((" **Deployed:** the released bundle serves this INT8 graph for the hybrid (production) head; it is derived "
                   "from the published joblib at build time and pinned by sha256 "
                   f"(`{opth.get('int8_sha256', '')[:12]}`); calibration, reject threshold and the test results above are for "
@@ -1152,9 +1258,21 @@ def main() -> None:
             L += [f"| **all** | {o['denominator']} | {rc_all} | {o['numerator']} | {pct(o['numerator'] / o['denominator'])} | "
                   f"{pct(o['numerator'] / rc_all) if rc_all else 'n/a'} |", ""]
         if sthr is None:
-            L += ["Most non-cars are stopped by the detector (it only accepts car/bus/truck boxes). Once an unsupported vehicle "
-                  "reaches the classifier, the softmax reject rule stops only part of them, especially newer car models that "
-                  "look like supported ones: rejection by a confidence threshold is not an open-set detector."
+            pb = neg["per_bucket"]
+            reach = {b: (v["accepted"], v["reached_classifier"]) for b, v in pb.items() if v["reached_classifier"]}
+            share = {b: a / r for b, (a, r) in reach.items()}
+            if reach:
+                hi = max(share.values())
+                worst = [b for b, x in share.items() if x == hi]
+                by_txt = "; ".join(f"`{b}` {a}/{r} ({pct(a / r)})" for b, (a, r) in reach.items())
+                tail = (f"equally often in every bucket that reached it ({by_txt})" if len(worst) == len(reach) else
+                        f"most often for {', '.join(f'`{b}`' for b in worst)} ({by_txt})")
+                leak = (f"Once an unsupported vehicle reaches the classifier, the softmax reject rule stops only part of "
+                        f"them; false acceptances among photos that reached the classifier occur {tail}: ")
+            else:
+                leak = "No negative photo reached the classifier in this suite; "
+            L += ["Most non-cars are stopped by the detector (it only accepts car/bus/truck boxes). " + leak +
+                  "rejection by a confidence threshold is not an open-set detector."
                   + (" The open-set search on tune chose no similarity threshold (`similarity_threshold` -1 in the "
                      "report), so only the probability rule rejects here." if sim_searched_none(neg) else ""), ""]
         else:
@@ -1194,7 +1312,11 @@ def main() -> None:
         L += [f"Cross-validation of the classical head ({cv['folds']}-fold stratified, {cv['population']['count']} training "
               f"images, C={cv['C']}, `reports/crossval_classical.json`): top-1 {pct(cv['top1_mean'])} +/- "
               f"{100 * cv['top1_std']:.1f} pt, top-5 {pct(cv['top5_mean'])} +/- {100 * cv['top5_std']:.1f} pt "
-              f"(tune top-1 for reference {pct(cv['tune_top1_for_reference'])}). {cv['why_not_deep_hybrid']}", ""]
+              f"(tune top-1 for reference {pct(cv['tune_top1_for_reference'])}). "
+              + (cv["why_not_deep_hybrid"].replace("The fine-tuned CNN was trained on the training split, so its features",
+                                                    "The fine-tuned ensemble members were each trained on the training split, "
+                                                    "so their features")
+                 if len(rel_cfg.get("members") or []) > 1 else cv["why_not_deep_hybrid"]), ""]
     if heads:
         L += ablation_lines(heads, heads_f, cls, cls_f, sv, has_fusion, pv)
     L += ["## 8. Failure analysis", ""]
@@ -1206,15 +1328,56 @@ def main() -> None:
               f"`reports/{ex3_f}`" + (f", figure `{cfig}`" if cfig else "") + "): "
               + "; ".join(f"{k}: {v} ({pct(v / cf['wrong'])})" for k, v in cf["by_kind"].items()) + ".", "",
               "| True class | Predicted as | Times | Kind |", "|---|---|---|---|"]
-        L += [f"| {r['true']} | {r['predicted']} | {r['count']} | {r['kind']} |" for r in cf["top_pairs"][:10]]
-        L += ["", "Rule-selected individual cases:", ""]
+        tp = cf["top_pairs"]
+        cut = tp[min(10, len(tp)) - 1]["count"] if tp else 0
+        shown = [r for r in tp if r["count"] >= cut]
+        L += [f"| {r['true']} | {r['predicted']} | {r['count']} | {r['kind']} |" for r in shown]
+        L += ["", f"The {len(shown)} most frequent pairs (the top 10 plus every pair tied at the cut-off count {cut})."
+              if len(shown) > 10 else f"The {len(shown)} most frequent pairs.", "", "Rule-selected individual cases:", ""]
     fails = (ana or {}).get("failures")
     if fails:
         L += [f"Selected by fixed rules from the test predictions (`reports/{ana_f}`). Image sizes from "
-              f"`artifacts/manifests/test_m1.csv`; duplicate lists from `reports/data_audit.json`.", ""]
+              f"`artifacts/manifests/test_m1.csv`; duplicate lists from `reports/data_audit.json`; partitions of duplicates "
+              f"from `artifacts/manifests/train_m1.csv`; class names from `artifacts/class_metadata.json`.", ""]
         mrows = manifest_rows("test_m1.csv")
         audit = read("reports/data_audit.json") or {}
-        dup_text = json.dumps(audit.get("duplicates", {}))
+        dups = audit.get("duplicates", {})
+        part_rows = {}
+        for mf in ("train_m1.csv", "tune_m1.csv", "calibration_m1.csv", "test_m1.csv"):
+            if (ROOT / "artifacts/manifests" / mf).exists():
+                part_rows.update(manifest_rows(mf))
+        cmeta = read("artifacts/class_metadata.json") or {}
+        cname = {c["class_id"]: c["name"] for c in cmeta.get("classes", [])}
+
+        def copy_of(key: str, other: str, how: str) -> tuple[str, str | None, str | None, str | None]:
+            r = part_rows.get(other) or {}
+            lab = cname.get(int(r["class_id"])) if r.get("class_id") not in (None, "") else None
+            return (f"{how} `{other}` ({r.get('partition', 'unknown partition')} partition"
+                    + (f", labelled *{lab}*" if lab else "") + ")"), lab, r.get("source_split"), r.get("partition")
+
+        def audit_evidence(key: str) -> list[tuple[str, str | None, str | None, str | None]]:
+            """(text, label of the copy) for every data-audit entry of this image: exact copies, then near pairs."""
+            out, seen = [], set()
+            for g in dups.get("conflicting_label_groups", []):
+                if any(k == key for k, _ in g):
+                    for k, _ in g:
+                        if k != key:
+                            seen.add(k)
+                            out.append(copy_of(key, k, "byte-exact copy with a conflicting label:"))
+            for g in dups.get("exact_examples", []):
+                if key in g:
+                    for k in g:
+                        if k != key and k not in seen:
+                            seen.add(k)
+                            out.append(copy_of(key, k, "byte-exact copy:"))
+            for a_, b_, d_ in dups.get("near_examples", []):
+                if key in (a_, b_):
+                    k = b_ if a_ == key else a_
+                    if k not in seen:
+                        seen.add(k)
+                        out.append(copy_of(key, k, f"perceptual near-duplicate (pHash distance {d_}) of"))
+            return out
+
         for i, f in enumerate(fails, 1):
             rt = f.get("runtime_top5") or []
             at = f.get("annotation_crop_top5") or []
@@ -1238,11 +1401,27 @@ def main() -> None:
                                             else "not in the runtime top-5"))
                 same_make = rt[0][0].split(" ")[0] == f["true"].split(" ")[0]
                 why.append("prediction is a sibling model of the same make" if same_make else "prediction is a different make")
-            why.append("not listed as a duplicate in the data audit" if f["image_key"] not in dup_text
-                       else "listed in the data audit's duplicate groups")
+            ev = audit_evidence(f["image_key"])
+            if ev:
+                why.append("data audit: " + ", ".join(e[0] for e in ev))
+            else:
+                why.append("not listed as a duplicate in the data audit")
+            # a copy carrying the predicted label: any byte-exact copy in the official train split, or a near
+            # duplicate the heads were trained on (train partition)
+            pred_copy = [(t, part) for t, lab, src, part in ev if rt and lab == rt[0][0] and src == "train"
+                         and ("byte-exact" in t or part == "train")]
             if f.get("selected_box") is None and mr and max(int(mr["width"]), int(mr["height"])) < 200:
                 why.append("no vehicle box was selected; likely cause: the whole photo is a small thumbnail, so the car "
                            "carries little detail at the detector's input size")
+            elif rt and not f["annotation_crop_correct"] and pred_copy:
+                exact = next((part for t, part in pred_copy if "byte-exact" in t), None)
+                why.append("likely cause: not localisation (the box is good and the annotation crop gives the same wrong "
+                           "answer) and not generic sibling confusion: "
+                           + (f"a byte-exact copy of this test photo is in the official train split ({exact} "
+                              f"partition) with the predicted label, a label conflict in Stanford Cars itself, so the "
+                              f"confident prediction matches the dataset's other label for the same image" if exact else
+                              "a near-identical photo in the train partition carries the predicted label, so the "
+                              "confident prediction follows that photo"))
             elif rt and not f["annotation_crop_correct"]:
                 why.append("likely cause: classifier confusion, not localisation (the box is good and the annotation crop gives "
                            "the same wrong answer); the model is very confident and wrong, typical for near-identical "
@@ -1435,7 +1614,7 @@ def fusion_lines(heads, heads_f, sv, sel, pv) -> list[str]:
         ph, ph_f = find(f"heads_tune_{pv[1].get('backbone_tag')}.json")
         if ph and "hybrid" in ph.get("heads", {}):
             s = ph["heads"]["hybrid"]["selected"]
-            L.append(f"| previous iteration {pv[0]}: hybrid on {pv[1].get('backbone_status')} (`reports/{ph_f}`) | (i) | - | "
+            L.append(f"| previous iteration {pv[0]}: hybrid on {bb_label(pv[1])} (`reports/{ph_f}`) | (i) | - | "
                      f"{s['input_dim']} | {pct(s['tune_top1'])} | {pct(s['tune_top5'])} | {s['tune_nll']:.3f} | - |")
     notes = []
     if ms:
@@ -1460,14 +1639,29 @@ def fusion_lines(heads, heads_f, sv, sel, pv) -> list[str]:
 def ablation_lines(heads, heads_f, cls, cls_f, sv, has_fusion, pv) -> list[str]:
     import yaml
 
-    hcfg = yaml.safe_load((ROOT / "configs/heads.yaml").read_text(encoding="utf-8"))["learned"]
-    specs = {**hcfg["heads"], **hcfg["ablations"]}
     hd = heads["heads"]
     ms = heads.get("ensemble_members") or []
     ens = len(ms) > 1
-    L = [f"Component ablations (tune, annotation crops; every variant refit on train with the same C grid and selected "
-         f"by tune top-1; `reports/{heads_f}`, classical row from `reports/{cls_f}`, groups from `configs/heads.yaml`). The handcrafted branch is reduced by "
+    cfg_rel = "configs/heads_r4.yaml" if ens and (ROOT / "configs/heads_r4.yaml").exists() else "configs/heads.yaml"
+    hcfg = yaml.safe_load((ROOT / cfg_rel).read_text(encoding="utf-8"))["learned"]
+    specs = {**hcfg["heads"], **hcfg["ablations"]}
+    pool_names = [n for n in hd if "fusion" in ((hd[n].get("spec") or {}))]
+    if has_fusion and pool_names:
+        temps = " / ".join(f"{ARCH.get(m['arch'], m['arch'])} {m['temperature_tune']}" for m in ms if "temperature_tune" in m)
+        proto = (f"fusion-(i) variants refit on train with the same C grid and selected by tune top-1; the fusion-(ii) rows "
+                 f"are not refit: they pool the members' own classifiers, each divided by a temperature fitted on tune "
+                 f"({temps}), and add the classical head's logits at a weight from the grid "
+                 f"{hcfg.get('pool_classical_weights')}, chosen on tune end-to-end top-1 (section 3), a further use of the "
+                 f"tune split; the single-member rows are each member's own classifier from fine-tuning")
+    else:
+        proto = "every variant refit on train with the same C grid and selected by tune top-1"
+    L = [f"Component ablations (tune, annotation crops; {proto}; `reports/{heads_f}`, classical row from `reports/{cls_f}`, "
+         f"groups from `{cfg_rel}`). The handcrafted branch is reduced by "
          f"PCA to at most {hcfg['pca_components']} components, so removing a group can leave the input size unchanged.", ""]
+    n_hc = None
+    fc_p = ROOT / "configs/features.yaml"
+    if fc_p.exists():
+        n_hc = (yaml.safe_load(fc_p.read_text(encoding="utf-8")).get("lengths") or {}).get("total")
     if has_fusion:
         L += ["| Variant | Fusion | Handcrafted groups | Branch balance | Input dim | C | Tune top-1 | Tune top-5 | Tune NLL |",
               "|---|---|---|---|---|---|---|---|---|"]
@@ -1475,7 +1669,12 @@ def ablation_lines(heads, heads_f, cls, cls_f, sv, has_fusion, pv) -> list[str]:
             s, sp = h["selected"], {**specs.get(name, {}), **(h.get("spec") or {})}
             fus = (f"(ii) {sp['fusion']}" + (f", classical w={sp['classical_weight']}" if "classical_weight" in sp else "")
                    if "fusion" in sp else "(i) concatenated embeddings")
-            L.append(f"| {name}{' (served)' if name in sv.values() else ''} | {fus} | {', '.join(sp.get('hc_groups', [])) or 'none'} | "
+            if "fusion" in sp and (sp.get("classical_weight") or 0) > 0:
+                extra = s["input_dim"] - heads.get("learned_dim", s["input_dim"])
+                groups = f"all, via the classical head ({extra} features)" if extra and extra == n_hc else "all, via the classical head"
+            else:
+                groups = ", ".join(sp.get("hc_groups", [])) or "none"
+            L.append(f"| {name}{' (served)' if name in sv.values() else ''} | {fus} | {groups} | "
                      f"{sp.get('branch_balance', '-')} | {s['input_dim']} | {s.get('C', '-')} | {pct(s['tune_top1'])} | "
                      f"{pct(s['tune_top5'])} | {s['tune_nll']:.3f} |")
         for m in ms:

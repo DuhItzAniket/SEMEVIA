@@ -63,9 +63,19 @@ def style(ax, title, ylabel=None, fig_title=False):
         ax.set_ylabel(ylabel, color=INK2, fontsize=9)
 
 
-def save(fig, name, source):
-    fig.text(0.01, 0.01, f"Source: {source}", color=INK2, fontsize=7.5)
-    fig.tight_layout(rect=(0, 0.04, 1, 1))
+def save(fig, name, source, bottom_extra=0.0, legend=None):
+    """Footer (wrapped) at the bottom; with `legend` (a figure-level legend), the legend sits just above the footer
+    and `bottom_extra` (figure fraction) is kept free for it."""
+    import textwrap
+
+    width = max(40, int(fig.get_figwidth() * 19))          # ~characters per line at 7.5 pt
+    lines = textwrap.wrap(f"Source: {source}", width=width, break_on_hyphens=False) or ["Source:"]
+    fig.text(0.01, 0.01, "\n".join(lines), color=INK2, fontsize=7.5, va="bottom")
+    foot = (0.012 + 0.11 * len(lines)) / fig.get_figheight()  # 7.5 pt line height ~0.11 in
+    base = max(0.04, foot + 0.01)
+    if legend is not None:
+        legend.set_bbox_to_anchor((0.5, base), transform=fig.transFigure)
+    fig.tight_layout(rect=(0, base + bottom_extra, 1, 1))
     OUT.mkdir(parents=True, exist_ok=True)
     fig.savefig(OUT / name, dpi=200, facecolor=SURFACE)
     plt.close(fig)
@@ -188,7 +198,7 @@ def fig_iterations(its):
     ax.set_ylim(0, 105)
     style(ax, f"End-to-end top-1 on the official test split ({counts.pop():,} images), per model iteration",
           "End-to-end top-1 (%)")
-    ax.legend(frameon=False, fontsize=9, labelcolor=INK)
+    ax.legend(frameon=False, fontsize=9, labelcolor=INK, loc="upper center", bbox_to_anchor=(0.5, -0.08), ncol=len(rows))
     save(fig, "iterations_test_top1.png", ", ".join(f"reports/e2e_test_{b}.json" for _, b, _ in rows))
 
 
@@ -208,18 +218,43 @@ def fig_training():
     if len(runs) > len(SERIES):
         raise SystemExit(f"{len(runs)} training runs exceed the {len(SERIES)} validated series colours")
     fig, ax = plt.subplots(figsize=(8, 4.5))
-    ends = []
+    zoom = []
     for i, (s, _) in enumerate(runs):
         ep = [h["global_epoch"] for h in s["history"]]
         t1 = [100 * h["tune"]["top1"] for h in s["history"]]
-        ax.plot(ep, t1, color=SERIES[i], linewidth=2, marker="o", markersize=4, label=s["run_name"])
-        ends.append((t1[-1], ep[-1], s["run_name"]))
-    for k, (v, e, name) in enumerate(sorted(ends, reverse=True)):     # end labels stacked so close values do not collide
-        ax.annotate(f"{name} {v:.1f}%", (e, v), xytext=(6, 4 - 11 * k if len(ends) > 1 else 0), textcoords="offset points",
-                    fontsize=8, color=INK, va="center")
+        # the released checkpoint: the fine-tuning epoch with the best tune top-1 (best_tune_top1_finetuned)
+        rel = next((h for h in s["history"] if h.get("pretrained_changed")
+                    and h["tune"]["top1"] == s.get("best_tune_top1_finetuned")), None)
+        lab = s["run_name"] + (f" (released: global epoch {rel['global_epoch']} = fine-tuning epoch "
+                               f"{rel['epoch_in_stage']}, {100 * rel['tune']['top1']:.2f}%)" if rel else "")
+        ax.plot(ep, t1, color=SERIES[i], linewidth=2, marker="o", markersize=4, label=lab)
+        zoom.append((ep, t1, rel, SERIES[i]))
+        if rel:
+            ax.plot([rel["global_epoch"]], [100 * rel["tune"]["top1"]], marker="*", markersize=14, color=SERIES[i],
+                    markeredgecolor=INK, markeredgewidth=0.8, linestyle="none", zorder=5)
+    rels = [z[2] for z in zoom if z[2]]
+    if rels:            # the released epochs sit close together near the top: repeat them in a zoomed inset
+        e0 = min(r["global_epoch"] for r in rels) - 2
+        ins = ax.inset_axes([0.33, 0.30, 0.64, 0.40])
+        vals = []
+        for ep, t1, rel, col in zoom:
+            pts = [(e, v) for e, v in zip(ep, t1) if e >= e0]
+            vals += [v for _, v in pts]
+            ins.plot([e for e, _ in pts], [v for _, v in pts], color=col, linewidth=1.5, marker="o", markersize=3)
+            if rel:
+                ins.plot([rel["global_epoch"]], [100 * rel["tune"]["top1"]], marker="*", markersize=12, color=col,
+                         markeredgecolor=INK, markeredgewidth=0.8, linestyle="none", zorder=5)
+        ins.set_ylim(min(vals) - 0.3, max(vals) + 0.3)
+        ins.set_facecolor(SURFACE)
+        ins.tick_params(colors=INK2, labelsize=7)
+        for sp_ in ins.spines.values():
+            sp_.set_color(GRID)
+        ins.grid(axis="y", color=GRID, linewidth=0.6)
+        ins.set_title(f"zoom: epochs {e0}+", fontsize=7.5, color=INK2, loc="left")
     style(ax, title, "Tune top-1 (%)")
-    ax.set_xlabel("Epoch (head stage, then fine-tuning)", color=INK2, fontsize=9)
-    ax.legend(frameon=False, fontsize=9, labelcolor=INK, loc="lower right")
+    ax.set_xlabel("Epoch (head stage, then fine-tuning); star = released checkpoint (best fine-tuning epoch on tune)",
+                  color=INK2, fontsize=9)
+    ax.legend(frameon=False, fontsize=8.5, labelcolor=INK, loc="lower right")
     save(fig, "training_tune_top1.png", ", ".join(_rel(p) for _, p in runs))
 
 
@@ -240,7 +275,7 @@ def fig_robustness(its):
     ax.set_ylim(0, 105)
     style(ax, f"Hybrid end-to-end top-1 under fixed stress conditions ({rows[0][2]['count']}-image test subset)",
           "End-to-end top-1 (%)")
-    ax.legend(frameon=False, fontsize=9, labelcolor=INK)
+    ax.legend(frameon=False, fontsize=9, labelcolor=INK, loc="upper center", bbox_to_anchor=(0.5, -0.08), ncol=len(rows))
     save(fig, "robustness_hybrid.png", ", ".join(f"reports/robustness_stress_test_{b}.json" for _, b, _ in rows))
 
 
@@ -413,23 +448,30 @@ def fig_confusions():
     if not ex:
         return drop("confusions_test.png")
     cf = ex["confusions"]
-    rows = cf["top_pairs"][:10][::-1]
-    kinds = list(dict.fromkeys(r["kind"] for r in cf["top_pairs"][:10]))
-    colour = {k: SERIES[i % 3] for i, k in enumerate(kinds)}
-    fig, ax = plt.subplots(figsize=(9, 5.4))
+    tp = cf["top_pairs"]
+    cut = tp[min(10, len(tp)) - 1]["count"] if tp else 0
+    top = [r for r in tp if r["count"] >= cut]              # the top 10 plus every pair tied at the cut-off count
+    rows = top[::-1]
+    kinds = list(dict.fromkeys(r["kind"] for r in top))
+    if len(kinds) > 3:      # slots 1-3 are validated for all pairs; slot 4 must not sit next to slot 2
+        raise SystemExit(f"{len(kinds)} confusion kinds exceed the 3 all-pairs validated series colours")
+    colour = {k: SERIES[i] for i, k in enumerate(kinds)}
+    fig, ax = plt.subplots(figsize=(10, 6.2))
     bars = ax.barh(range(len(rows)), [r["count"] for r in rows], 0.6, color=[colour[r["kind"]] for r in rows])
     for b in bars:
         ax.text(b.get_width() + 0.2, b.get_y() + b.get_height() / 2, f"{int(b.get_width())}", va="center", fontsize=8, color=INK)
     ax.set_yticks(range(len(rows)), [f"{r['true']}  →  {r['predicted']}" for r in rows], fontsize=8)
-    style(ax, "Most frequent mix-ups on the test split", None)
+    style(ax, "Most frequent mix-ups on the test split" + (f" (top 10 plus ties at {cut})" if len(top) > 10 else ""),
+          None, fig_title=True)
     ax.grid(axis="x", color=GRID, linewidth=0.8)
     ax.grid(axis="y", visible=False)
     from matplotlib.patches import Patch
 
-    ax.legend(handles=[Patch(color=colour[k], label=k) for k in kinds], frameon=False, fontsize=8, labelcolor=INK,
-              loc="upper center", bbox_to_anchor=(0.35, -0.12), ncol=len(kinds))
-    ax.set_xlabel(f"Test images ({cf['wrong']} wrong top-1 among correctly localised images)", color=INK2, fontsize=9)
-    save(fig, "confusions_test.png", f"reports/extra_test_{rc['bundle_id']}.json")
+    leg = fig.legend(handles=[Patch(color=colour[k], label=k) for k in kinds], frameon=False, fontsize=8, labelcolor=INK,
+                     loc="lower center", ncol=len(kinds))
+    ax.set_xlabel(f"Test images ({cf['wrong']} wrong top-1 among correctly localised images)", color=INK2, fontsize=9,
+                  loc="right")
+    save(fig, "confusions_test.png", f"reports/extra_test_{rc['bundle_id']}.json", bottom_extra=0.05, legend=leg)
 
 
 def _heat(ax, M, vmin, vmax):
