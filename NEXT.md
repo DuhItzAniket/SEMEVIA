@@ -1,6 +1,31 @@
 # NEXT: SEMEVIA handoff
 
-## Current status (2026-11-07 ~11:20 IST)
+## Current status (2026-11-08, branch `semevia/v2`, local only)
+* **Branch policy:** `semevia/v2` stays on the team laptop (not pushed) and is **not merged** into
+  `semevia/implementation` until the hackathon evaluation is over. The live site <https://semevia.web.app> still runs
+  **r3-int8** and was not touched.
+* **r4 on this branch** (bundle `ens_ckpt_109253a42d72_461a1a1755`, fingerprint `41ce23d8a05d`): three fine-tuned members
+  (ConvNeXt-Base 384, EfficientNetV2-S 384, DINOv2 ViT-B/14 336), stock COCO YOLO11n (detector A),
+  log-linear pooled heads (served `deep_pool` / `hybrid_pool_w0`; classical weight 0 chosen on tune),
+  ONNX FP32 encoder and ONNX INT8 hybrid head, final calibration (T 1.0295, reject threshold
+  0.4, no similarity threshold chosen).
+* **Test (single run, `reports/e2e_test_ens_ckpt_109253a42d72_461a1a1755.json`):** hybrid end-to-end top-1 94.7%
+  (7614/8041) vs r3-int8 91.8%; ground-truth-crop
+  top-1 95.5%. Robustness: quarter resolution 89.3% (r3-int8
+  77.0%), 30% occlusion 86.7% (r3-int8 70.4%). Held-out
+  negatives accepted: 3/40 (r3-int8 5/40). Full write-up: `eval_P5_T35.md` (generated, audited).
+* **Issues:** #1 open-set: similarity signal implemented and searched on tune, not selected (probability alone was
+  as good on the tune negatives); held-out false accepts 5 -> 3. #2 robustness: training
+  augmentations, large gains above. #4 viewpoint labels: still need the team's human review. #5 ONNX encoder:
+  deployed in r4 (parity 4.5e-05 on 815 tune crops). Close/comment them after merging.
+* **After judging (team):** (1) review and merge `semevia/v2`; (2) publish the r4 files (ensemble `.pth`, ONNX encoder,
+  heads, reference index) with URLs in the manifest so clean Docker builds can fetch them; (3) deploy r4 to Cloud
+  Run with **8 GiB** memory (the local container used 3.079GiB / 4GiB), 2 vCPU gives about
+  1.5 s server time per photo (`docs/hosting_lock.md`); (4) set `--min-instances 0` on the r3 service
+  when it is no longer needed; (5) review the 11 flagged viewpoint photos (issue #4).
+* **Run r4 locally:** `docker compose -f compose.yaml -f compose.r4-local.yaml up -d --build`, then <http://localhost:8000>.
+
+## Status before v2 (2026-11-07 ~11:20 IST)
 * **Released model: r3-int8** (bundle `ft_ckpt_98b1fb55cc6e_f3734d4f40`): r3 with the hybrid head's final layer
   served as row-wise ONNX INT8 (PS5 4.6 now met). Results in `eval_P5_T35.md` (r1, r2, r3 FP32 listed as superseded).
   INT8 vs FP32 on the same test images (`reports/int8_vs_fp32_test_ft_ckpt_98b1fb55cc6e_f3734d4f40.json`): hybrid
@@ -71,6 +96,21 @@
   `eval_P5_T35.md` next to the earlier iterations. Decision: team Hypermetropia (user: "make a secondary branch
   where we will complete the project and all the issues ... take your sweet time to make this project state of the
   art"), 2026-11-07.
+
+* **Rule outcome (recorded after stages B-D; values from the files named):** tune selection
+  (`reports/select_r4_tune.json`): detector A (eligible A, C), family (ii),
+  production head `hybrid_pool_w0`; ONNX encoder accepted (4.5e-05, `reports/onnx_parity_r4_ckpt_109253a42d72.json`);
+  INT8 head accepted (tune drop 0.0 pt, tune[0:16] parity passed, Linux rebuild byte-identical);
+  rule (1) tune end-to-end hybrid top-1 778/815 >= 772 (`reports/e2e_tune_ens_ckpt_109253a42d72_5ec21584b7.json`);
+  rule (2) 125 tests passed, verify and container checks passed (`reports/r4_stage_c_result.json`);
+  rule (3) server p50 1513 ms <= 2000 (`reports/latency_r4_ens_ckpt_109253a42d72_5ec21584b7.json`). r4 was then frozen
+  (`artifacts/production_freeze.json`, open-set search: threshold 0.4, no similarity threshold),
+  calibrated on the calibration partition (`artifacts/calibration_final.json`, n 815), promoted as `ens_ckpt_109253a42d72_461a1a1755` and run
+  once on test. Two pipeline restarts are disclosed: the INT8 study first crashed (a fitted-check bug in the pooled head,
+  fixed in 9896511) and the INT8 parity check was first misread (fixed in 3911eda); both restarts happened on tune data
+  before the freeze and changed no rule. Stage D also stopped once before reading any test data: the container still
+  served the development bundle (the image bakes in `artifacts/*.json`), so it was rebuilt and stage D resumed after
+  the already completed freeze and calibration (fixed in the stage D script; `reports/r4_stage_d_part1_result.json`).
 
 ## Iteration r3-int8 decision record (committed before any per-image, end-to-end, calibration or test INT8 number exists)
 * **What changes:** r3-int8 is r3 (`ft_ckpt_98b1fb55cc6e_5d755416fd`) with one change: the final linear layer of the

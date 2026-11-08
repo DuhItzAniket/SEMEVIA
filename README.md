@@ -195,20 +195,29 @@ test results.
 
 ### How well it works
 
-Test-split results, copied from the generated [eval_P5_T35.md](eval_P5_T35.md) (every number there comes from
-the saved report files). This table shows the released model r3-int8 until the r4 test results are added.
+Test-split results, copied by a script from the generated report files behind
+[eval_P5_T35.md](eval_P5_T35.md). r4 is the model on this branch; r3-int8 is still the model on the live site.
 
-Released model r3-int8, measured on the 8,041 unseen test photos:
+Measured on the 8,041 unseen test photos (a hit needs the right box, IoU >= 0.5, and the right name):
 
-| Mode | Correct first guess (Top-1) | Right answer in top 5 guesses (Top-5) |
-|---|---|---|
-| **Hybrid** (used in the app) | **91.8%** | **98.0%** |
-| Deep | 91.8% | 97.9% |
-| Classical | 6.3% | 14.8% |
+| Mode | r4 Top-1 | r4 Top-5 | r3-int8 Top-1 | r3-int8 Top-5 |
+|---|---|---|---|---|
+| **Hybrid** (used in the app) | **94.7%** | **98.7%** | 91.8% | 98.0% |
+| Deep | 94.7% | 98.7% | 91.8% | 97.9% |
+| Classical | 6.3% | 14.8% | 6.3% | 14.8% |
 
+- On the standard protocol (classify the true car region, no detector) r4 scores **95.5%** top-1 and
+  99.6% top-5 (`reports/oracle_test_ens_ckpt_109253a42d72_461a1a1755.json`).
 - The car was found correctly in **99.1%** of the photos.
-- A result comes back in about **1.1 seconds** on the live site (median of 20 fresh uploads, including the network; the server itself takes about 230 ms), from `reports/release_acceptance.json`.
-- The classical features on their own are weak at telling 196 similar models apart; the neural network makes
+- Evidence Passport: the candidate set contains the true car 91.9% of the time (target 90%); accepted answers
+  are right 95.8% of the time while 98.2% of photos are accepted.
+- Harder photos (392 test photos each): quarter resolution 89.3% (r3-int8 77.0%),
+  30% hidden 86.7% (r3-int8 70.4%).
+- Photos that should be rejected (40 held-out): r4 wrongly accepts 3, r3-int8 5.
+- Speed: r4 needs about **1.5 s** of server time per photo in the local container with 2 CPUs
+  (`reports/latency_r4_*.json`); r3-int8 answers in about 1.1 seconds on the live site including the network
+  (`reports/release_acceptance.json`). r4 is more accurate but slower.
+- The classical features on their own are weak at telling 196 similar models apart; the neural networks make
   the big difference.
 
 ## What We Learnt
