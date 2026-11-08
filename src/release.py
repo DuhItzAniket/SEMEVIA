@@ -18,7 +18,7 @@ MANIFEST = ROOT / "artifacts" / "release_manifest.json"
 
 RELEASE_CONFIG = ROOT / "artifacts" / "release_config.json"
 OVERRIDABLE = ("backbone", "backbone_tag", "backbone_status", "calibration", "precision", "encoder_runtime",
-               "hybrid_head_runtime", "feature_name", "members")
+               "hybrid_head_runtime", "feature_name", "members", "served_heads")
 
 
 def recognition_config() -> dict:
